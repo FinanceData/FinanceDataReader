@@ -466,36 +466,44 @@ def investors(code, count=20):
     return df.sort_values('날짜').set_index('날짜')
 
 
+def _stock_naver_items(path, params=None):
+    '''stock.naver.com 내부 API 의 cursor 페이지를 끝까지 읽어 items 를 모두 반환합니다 (페이지당 최대 100건)'''
+    url = 'https://stock.naver.com' + path
+    headers = {'User-Agent':'Mozilla/5.0 AppleWebKit/537.36 Edg/122.0.0.0'}
+    items, cursor = [], None
+    while True:
+        q = {**(params or {}), 'size': 100}
+        if cursor:
+            q['cursor'] = cursor
+        r = requests.get(url, params=q, headers=headers)
+        r.raise_for_status()
+        j = r.json()
+        items.extend(j.get('items') or [])
+        cursor = j.get('cursor')
+        if not j.get('hasNext') or not cursor:
+            break
+    return items
+
+
 def sector_stock_list(verbose=False):
     '''
     업종별 종목리스트 데이터를 가져옵니다
 
-    반환값(DataFrame): 컬럼=[종목코드,종목명,시장,업종명,업종코드]
+    반환값(DataFrame): 컬럼=[종목코드,종목명,시장,업종명,업종코드,종류]
+    * 시장: KOSPI, KOSDAQ, KONEX
+    * 종류: stock, etf, etn, konex ('기타' 업종에 ETF·ETN 이 들어 있습니다)
     '''
-    url = 'https://finance.naver.com/sise/sise_group.nhn?type=upjong'
-    r = requests.get(url)
-    soup = BeautifulSoup(r.text, 'lxml')
-    a_list = soup.select('a[href*=sise_group_detail]')
+    sectors = _stock_naver_items('/api/stockSecurity/rankings/v2/domestic/industries')
 
     row_list = []
-    for ix, a in enumerate(a_list):
-        sector_name = a.text
-        sector_no = a['href'].replace('/sise/sise_group_detail.nhn?type=upjong&no=', '')
-        sector_url = 'https://finance.naver.com' + a['href']
-        url = f'https://finance.naver.com/sise/sise_group_detail.nhn?type=upjong&no={sector_no}'
-        r = requests.get(url)
-        soup = BeautifulSoup(r.text, 'lxml')
-        divs = soup.select('div[class="name_area"]')
+    for ix, sector in enumerate(sectors):
+        sector_name, sector_no = sector['name'], sector['code']
+        stocks = _stock_naver_items(f'/api/domestic/market/upjong/{sector_no}/stocklist')
         if verbose:
-            print(f'{ix:2} {sector_name}({len(divs)}종목) {sector_url}')
-        for div in divs:
-            code = div.a['href'].replace('/item/main.nhn?code=', '')
-            name = div.text
-            market = 'KOSDAQ' if ' *' in name else 'KOSPI'
-            name = name.replace(' *', '')
-            row_list.append([code, name, market, sector_name, sector_no])
-            # print(code, name, market, sector_name, sector_no)
-    sector_stocks = pd.DataFrame(row_list, columns=['종목코드', '종목명', '시장', '업종명', '업종코드'])
+            print(f'{ix:2} {sector_name}({len(stocks)}종목) https://stock.naver.com/market/stock/kr/industry/{sector_no}')
+        for s in stocks:
+            row_list.append([s['itemCode'], s['itemName'], s['marketType'], sector_name, sector_no, s.get('stockEndType')])
+    sector_stocks = pd.DataFrame(row_list, columns=['종목코드', '종목명', '시장', '업종명', '업종코드', '종류'])
     return sector_stocks
 
 def __up(sosok=0):
