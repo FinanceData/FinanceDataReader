@@ -95,7 +95,7 @@ def main(argv=None):
             "Fetch snapshot data.\n"
             "Examples:\n"
             "  fdr snap KRX/INDEX/LIST\n"
-            "  fdr snap NAVER/STOCK/005930/FINSTATE\n"
+            "  fdr snap NAVER/FINSTATE/005930\n"
             "  fdr snap ECOS/KEYSTAT/LIST\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,

@@ -143,9 +143,8 @@ def SnapDataReader(ticker: str) -> pd.DataFrame:
         - fdr.SnapDataReader('ECOS/KEYSTAT/LIST') # 100대 경제지표 
         - fdr.SnapDataReader('KRX/INDEX/LIST') # KRX 지수목록(KRX index list)
         - fdr.SnapDataReader('KRX/INDEX/STOCK/1001') # 지수구성종목 (1001: 코스피)
-        - fdr.SnapDataReader('NAVER/STOCK/005930/FINSTATE') # 재무제표
-        - fdr.SnapDataReader('NAVER/STOCK/005930/FOREIGN') # 외국인소진율
-        - fdr.SnapDataReader('NAVER/STOCK/005930/INVSTORS') # 투자자별종합매매동향
+        - fdr.SnapDataReader('NAVER/FINSTATE/005930') # 재무제표
+        - fdr.SnapDataReader('NAVER/INVESTORS/005930') # 투자자별종합매매동향
         - fdr.SnapDataReader('DART/CORP_CODES')
     '''
     ticker = ticker.upper()
