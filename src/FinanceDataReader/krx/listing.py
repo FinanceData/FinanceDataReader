@@ -6,16 +6,51 @@ import numpy as np
 import pandas as pd
 import json
 import ssl
+import warnings
+
+# 이전 버전의 컬럼 이름(오타) -> 현재 컬럼 이름
+_LEGACY_COLUMNS = {'ChagesRatio': 'ChangesRatio'}
+
+
+class _KrxListingFrame(pd.DataFrame):
+    '''
+    KRX 종목 목록 DataFrame.
+    컬럼은 'ChangesRatio' 하나만 있지만, 이전 이름 'ChagesRatio'(오타)로 읽는 코드도
+    df['ChagesRatio'], df[['Code', 'ChagesRatio']], df.ChagesRatio 형태로 계속 동작합니다.
+    이전 이름으로 읽으면 FutureWarning 을 냅니다.
+    '''
+
+    @property
+    def _constructor(self):
+        return _KrxListingFrame
+
+    def _resolve_legacy(self, key):
+        if isinstance(key, str) and key in _LEGACY_COLUMNS and key not in self.columns:
+            new_key = _LEGACY_COLUMNS[key]
+            warnings.warn(f"'{key}' is deprecated, use '{new_key}' instead",
+                          FutureWarning, stacklevel=3)
+            return new_key
+        return key
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            key = self._resolve_legacy(key)
+        elif isinstance(key, list):
+            key = [self._resolve_legacy(k) for k in key]
+        return super().__getitem__(key)
+
+    def __getattr__(self, name):
+        if name in _LEGACY_COLUMNS:
+            return self[name]
+        return super().__getattr__(name)
+
 
 def _with_legacy_change_ratio(df):
     '''
     등락률 컬럼은 'ChangesRatio' 입니다.
-    이전 이름 'ChagesRatio'(오타)를 쓰던 코드가 계속 동작하도록 같은 값의 컬럼을 맨 뒤에 함께 둡니다.
-    'ChagesRatio' 는 하위 호환용이며 이후 버전에서 제거될 수 있습니다.
+    이전 이름 'ChagesRatio'(오타)로 읽는 코드도 동작하도록 _KrxListingFrame 으로 감쌉니다.
     '''
-    if 'ChangesRatio' in df.columns and 'ChagesRatio' not in df.columns:
-        df = df.assign(ChagesRatio=df['ChangesRatio'])
-    return df
+    return _KrxListingFrame(df)
 
 class KrxMarcapListingCache:
     def __init__(self, market):
