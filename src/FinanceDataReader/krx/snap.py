@@ -83,38 +83,45 @@ def _krx_index_listings(idx1, idx2, date=None):
     df = df.rename(columns=cols_map)
     return df
 
+_SNAP_CACHE_URL = 'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/master/data/snap/{}/{}.csv'
+_CACHED_INDEX_STOCK_CODES = ['1001'] # 캐시에 지수구성종목이 있는 지수 (1001: 코스피)
+
+def _read_latest_snap_cache(name, days=15, **kwargs):
+    '''
+    fdr_krx_data_cache 의 data/snap/{name}/YYYY-MM-DD.csv 중 가장 최근 파일을 읽는다
+    '''
+    from datetime import datetime, timedelta
+    from FinanceDataReader.krx.listing import _read_cache_csv
+
+    today = datetime.today()
+    for i in range(days):
+        date_str = (today - timedelta(days=i)).strftime('%Y-%m-%d')
+        try:
+            df = _read_cache_csv(_SNAP_CACHE_URL.format(name, date_str), **kwargs)
+        except Exception:
+            continue
+        if not df.empty:
+            return df
+    raise ValueError(f"Failed to fetch KRX cache '{name}' up to {today.strftime('%Y-%m-%d')}")
+
 class KrxSnapReaderCache:
     def __init__(self, ticker):
         self.ticker = ticker
 
     def read(self):
         if self.ticker == 'KRX/INDEX/LIST': # 지수목록
-            # df = _krx_index_codes()
-            # 요청한 날짜에 해당하는 데이터를 읽어온다 
             # https://github.com/FinanceData/fdr_krx_data_cache/blob/master/data/snap/index_list/2026-03-11.csv
-            from datetime import datetime, timedelta
-            
-            today = datetime.today()
-            df = pd.DataFrame()
-            for i in range(15):
-                date_str = (today - timedelta(days=i)).strftime('%Y-%m-%d')
-                url = f'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/master/data/snap/index_list/{date_str}.csv'
-                try:
-                    df = pd.read_csv(url, dtype=str)
-                    if not df.empty:
-                        break
-                except Exception:
-                    pass
-            
-            if df.empty:
-                raise ValueError(f"Failed to fetch KRX/INDEX/LIST cache up to {today.strftime('%Y-%m-%d')}")
-
+            df = _read_latest_snap_cache('index_list', dtype=str)
             df['Code'] = df['full_code'] + df['short_code']
             df = df.rename(columns={'codeName':'Name', 'marketName':'Market'})
             return df[['Code', 'Name', 'Market']]
         elif self.ticker.startswith('KRX/INDEX/STOCK/'): # 지수구성종목
+            # https://github.com/FinanceData/fdr_krx_data_cache/blob/master/data/snap/index_stock_1001/2026-12-08.csv
             code = self.ticker.split('/')[-1]
-            df = _krx_index_listings(code[0], code[1:])
+            if code not in _CACHED_INDEX_STOCK_CODES:
+                cached = ', '.join(f'KRX/INDEX/STOCK/{c}' for c in _CACHED_INDEX_STOCK_CODES)
+                raise ValueError(f'"{self.ticker}" is not available. Index constituents are cached only for: {cached}')
+            df = _read_latest_snap_cache(f'index_stock_{code}', dtype={'Code': str, 'RateCode': str, 'IDX_ID': str})
             return df
         else:
             raise NotImplementedError(f'"{self.ticker}" is not implemented')

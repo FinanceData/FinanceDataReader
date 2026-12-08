@@ -8,12 +8,9 @@ import pandas as pd
 
 @pytest.mark.krx
 def test_krx_daily():
-    '''개별 종목'''
-    df = fdr.DataReader('KRX:005930') # 삼성전자(005930) 1995-05-02 ~ 현재
-    assert len(df) > 100
-
-    df = fdr.DataReader('KRX:005930', '2023') # 삼성전자(005930) 2023-01-01 ~ 현재
-    assert len(df) > 100
+    '''개별 종목: KRX 캐시에 종목 가격이 없어 대체 소스를 안내하는 오류'''
+    with pytest.raises(ValueError, match='YAHOO:005930.KS'):
+        fdr.DataReader('KRX:005930')
 
 @pytest.mark.krx
 def test_krx_major_index():
@@ -67,9 +64,9 @@ def test_krx_index():
     df = fdr.DataReader('KRX-INDEX:1001', '2020') # KOSPI 지수: 2020-01-01 ~ 현재
     assert len(df) > 100
 
-    df = fdr.DataReader('KRX-INDEX:1101', '2023') # 없는코드 테스트
-    assert len(df) == 0
-    assert type(df) == pd.DataFrame
+    # 캐시에 없는 지수 코드는 캐시에 있는 지수를 안내하는 오류
+    with pytest.raises(ValueError, match='KRX-INDEX:1001'):
+        fdr.DataReader('KRX-INDEX:1101', '2023')
 
 @pytest.mark.naver # NAVER unspecified (default)
 def test_naver_daily():

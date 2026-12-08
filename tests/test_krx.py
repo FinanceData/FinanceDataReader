@@ -55,8 +55,8 @@ def test_krx_index_reader():
 
 @pytest.mark.krx
 def test_krx_detail_reader():
-    df = fdr.DataReader('KRX-DETAIL:005930', '2023-01-01', '2023-01-10')
-    assert len(df) > 0
+    with pytest.raises(ValueError, match='fdr_krx_data_cache'):
+        fdr.DataReader('KRX-DETAIL:005930', '2023-01-01', '2023-01-10')
 
 @pytest.mark.krx
 def test_krx_stock_data_reader():
