@@ -6,6 +6,13 @@ import FinanceDataReader as fdr
 from FinanceDataReader.krx import listing as krx_listing
 
 
+def assert_legacy_change_ratio(result):
+    # 'ChangesRatio' is the column name; 'ChagesRatio' stays as a backward-compatible copy
+    pd.testing.assert_series_equal(
+        result["ChagesRatio"], result["ChangesRatio"], check_names=False
+    )
+
+
 def test_krx_stock_listing_uses_correct_change_ratio_column(monkeypatch):
     class Response:
         text = json.dumps({"result": {"output": [{"max_work_dt": "20260329"}]}})
@@ -26,8 +33,31 @@ def test_krx_stock_listing_uses_correct_change_ratio_column(monkeypatch):
 
     result = fdr.StockListing("KRX")
 
-    assert "ChangesRatio" in result.columns
-    assert "ChagesRatio" not in result.columns
+    assert list(result.columns) == ["Code", "Name", "ChangesRatio", "MarketId", "ChagesRatio"]
+    assert_legacy_change_ratio(result)
+
+
+def test_krx_stock_listing_keeps_legacy_alias_when_cache_is_fixed(monkeypatch):
+    class Response:
+        text = json.dumps({"result": {"output": [{"max_work_dt": "20260329"}]}})
+
+    cached_listing = pd.DataFrame(
+        {
+            "Code": ["005930", "000660"],
+            "ChangesRatio": [0.14, -1.2],
+            "MarketId": ["STK", "STK"],
+        }
+    )
+
+    monkeypatch.setattr(krx_listing.requests, "get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(
+        krx_listing.pd, "read_csv", lambda *args, **kwargs: cached_listing.copy()
+    )
+
+    result = fdr.StockListing("KOSPI")
+
+    assert list(result.columns) == ["Code", "ChangesRatio", "MarketId", "ChagesRatio"]
+    assert_legacy_change_ratio(result)
 
 
 def test_krx_live_listing_uses_correct_change_ratio_column(monkeypatch):
@@ -66,5 +96,6 @@ def test_krx_live_listing_uses_correct_change_ratio_column(monkeypatch):
 
     result = krx_listing.KrxMarcapListing("KRX").read()
 
-    assert "ChangesRatio" in result.columns
-    assert "ChagesRatio" not in result.columns
+    assert result.columns[-1] == "ChagesRatio"
+    assert list(result.columns).count("ChangesRatio") == 1
+    assert_legacy_change_ratio(result)
