@@ -220,11 +220,13 @@ def stock_price_day(code, start=None, end=None):
     * code: 종목코드
     * start: 시작일(기본값: 1970-01-01)
     * end: 종료일(기본값: 오늘)
+
+    네이버 차트 데이터는 최근 3,000 거래일(약 12년)까지만 제공됩니다.
     '''
 
-    start, end = pd.to_datetime(start), pd.to_datetime(end)
-    start = datetime(1970, 1, 1) if start is None else start
-    end = datetime.today() if end is None else end
+    # 최신 pandas 에서는 pd.to_datetime(None) 이 None 이 아니라 NaT 를 반환하므로 변환 전에 기본값을 채웁니다
+    start = pd.to_datetime(start) if start is not None else pd.Timestamp(1970, 1, 1)
+    end = pd.to_datetime(end) if end is not None else pd.Timestamp.today()
 
     url = 'https://fchart.stock.naver.com/sise.nhn?timeframe=day&count=6000&requestType=0&symbol='
     r = requests.get(url + code)
@@ -236,11 +238,10 @@ def stock_price_day(code, start=None, end=None):
     df = pd.read_csv(StringIO(data), delimiter='|', header=None, dtype={0:str})
     df.columns  = ['Date', 'Open', 'High', 'Low', 'Close', 'Volume']
     df['Date'] = pd.to_datetime(df['Date'], format='%Y%m%d')
-    df.set_index('Date', inplace=True)
-    df.sort_index(inplace=True)
+    df = df.set_index('Date').sort_index()
     df['Change'] = df['Close'].pct_change()
 
-    return df.query('index>=%r and index<=%r' % (start, end))
+    return df[(df.index >= start) & (df.index <= end)]
 
 
 _MINUTE_COLUMNS = {
