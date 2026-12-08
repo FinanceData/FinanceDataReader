@@ -59,7 +59,10 @@ def _yahoo_data_reader(symbol, exchange, start, end):
     df = df[(df.index >= pd.Timestamp(start).normalize()) & (df.index <= pd.Timestamp(end).normalize())]
     df = df.rename(columns=col_map) # columns rename
     df = df[col_map.values()] # columns reorder
-    # Yahoo can append an updated quote for the same daily bar; keep the final row.
+    # Ignore a blank quote only when the same day has a quote with data.
+    has_data = df.notna().any(axis=1).to_numpy()
+    df = df[has_data | ~df.index.isin(df.index[has_data])]
+    # Keep the final remaining row for each daily bar.
     df = df[~df.index.duplicated(keep='last')]
     return df
     

@@ -127,3 +127,30 @@ def test_yahoo_single_day_request_keeps_next_day_end_boundary(monkeypatch):
                             index=pd.to_datetime(['2026-03-20']))
     pd.testing.assert_frame_equal(actual, expected, check_index_type=False)
     assert_request_covers(requested[0], '2026-03-20', '2026-03-20')
+
+
+@pytest.mark.parametrize('first,last,expected', [
+    ([1, 2, 0, 1, 10, 1], [None] * 6, [1, 2, 0, 1, 10, 1]),
+    ([None] * 6, [1, 2, 0, 1, 10, 1], [1, 2, 0, 1, 10, 1]),
+    ([1, 2, 0, 1, 10, 1], [2, None, None, 2, None, None],
+     [2, None, None, 2, None, None]),
+    ([None] * 6, [None] * 6, [None] * 6),
+    ([None, None, None, None, 0, None], [None] * 6,
+     [None, None, None, None, 0, None]),
+])
+def test_yahoo_blank_duplicate_does_not_replace_data(monkeypatch, first, last, expected):
+    adjacent = [9, 10, 8, 9, 90, 9]
+    empty = [None] * 6
+    mock_charts(monkeypatch, {
+        'AAPL': chart_response([
+            '2026-03-18 13:30:00', '2026-03-19 13:30:00',
+            '2026-03-20 13:30:00', '2026-03-20 20:00:00',
+            '2026-03-21 13:30:00', '2026-03-22 13:30:00',
+        ], [adjacent, adjacent, first, last, empty, adjacent]),
+    })
+
+    actual = YahooDailyReader('AAPL', '2026-03-19', '2026-03-21').read()
+
+    expected = pd.DataFrame([adjacent, expected, empty], columns=COLUMNS,
+                            index=pd.to_datetime(['2026-03-19', '2026-03-20', '2026-03-21']))
+    pd.testing.assert_frame_equal(actual, expected, check_index_type=False)
