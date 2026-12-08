@@ -1,6 +1,6 @@
 [project]
 name = "finance-datareader"
-version = "0.9.201"
+version = "0.9.203"
 description = "Financial data reader (price, stock list of markets)"
 maintainers = [{ name = "FinanceData.KR", email = "plusjune@gmail.com" }]
 authors = [{ name = "FinanceData.KR", email = "plusjune@gmail.com" }]
