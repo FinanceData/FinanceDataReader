@@ -12,6 +12,9 @@ from datetime import datetime
 from itertools import product
 from tqdm import tqdm
 
+# navercomp.wisereport.co.kr (재무제표·투자지표·유동비율) 는 브라우저 User-Agent 가 없는 요청의 연결을 끊습니다 (#294)
+_WISEREPORT_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'}
+
 def _marcap_market_page(sosok, page):
     url = f'https://finance.naver.com/sise/sise_market_sum.nhn?sosok={sosok}&page={page}'
 
@@ -194,7 +197,7 @@ def factors(code):
     # 기업현황
     try:
         url = f'https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd={code}'
-        dfs = pd.read_html(url, encoding='utf-8')
+        dfs = pd.read_html(io.StringIO(requests.get(url, headers=_WISEREPORT_HEADERS).text))
 
         # 기업현황 / 시세및 주주현황
         df = dfs[4].set_index('주요주주')
@@ -283,12 +286,12 @@ def finstate_detail(code, rpt='0', freq='0', gubun='MAIN'):
 
     # encparam 가져오기
     url = 'https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd=005930'
-    html_text = requests.get(url).text
+    html_text = requests.get(url, headers=_WISEREPORT_HEADERS).text
     encparam = re.findall (r"encparam: '(.*?)'", html_text)[0]
 
     url = f'https://navercomp.wisereport.co.kr/v2/company/cF3002.aspx?cmp_cd={code}&frq={freq}&rpt={rpt}&finGubun={gubun}&frqTyp={freq}&cn=&encparam={encparam}'
     # 페이지 가져오기
-    headers={'Referer': url}
+    headers={**_WISEREPORT_HEADERS, 'Referer': url}
     r = requests.get(url, headers=headers)
     jo = json.loads(r.text)
 
@@ -326,7 +329,7 @@ def finstate_summary(code, fin_type='0', freq='Y'):
     '''
     # encparam 읽어오기
     url = 'https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd=005930'
-    html_text = requests.get(url).text
+    html_text = requests.get(url, headers=_WISEREPORT_HEADERS).text
 
     if not re.search(r"encparam: '(.*?)'", html_text):
         print('encparam not found') # encparam이 없는 경우
@@ -334,7 +337,7 @@ def finstate_summary(code, fin_type='0', freq='Y'):
     encparam = re.findall (r"encparam: '(.*?)'", html_text)[0]
 
     url = f'https://navercomp.wisereport.co.kr/v2/company/ajax/cF1001.aspx?cmp_cd={code}&fin_typ={fin_type}&freq_typ={freq}&encparam={encparam}'
-    r = requests.get(url, headers={'Referer': url})
+    r = requests.get(url, headers={**_WISEREPORT_HEADERS, 'Referer': url})
     df_list = pd.read_html(io.StringIO(r.text), encoding='euc-kr')
     df = df_list[1]
     df.columns = [col[1] for col in df.columns]
@@ -356,7 +359,7 @@ def invest_index(code, rpt='5', frq='1', finGubun='IFRSL'):
     '''
     # encparam 읽어오기
     url = 'http://companyinfo.stock.naver.com/v1/company/c1040001.aspx?cmp_cd=005930'
-    html_text = requests.get(url).text
+    html_text = requests.get(url, headers=_WISEREPORT_HEADERS).text
 
     if not re.search(r"encparam: '(.*?)'", html_text):
         print('encparam not found') # encparam이 없는 경우
@@ -368,7 +371,7 @@ def invest_index(code, rpt='5', frq='1', finGubun='IFRSL'):
           f'cmp_cd={code}&frq={frq}&rpt={rpt}&finGubun={finGubun}&frqTyp={frq}&cn=&encparam={encparam}'
 
     # DataFrame 생성
-    headers={'Referer': 'http://companyinfo.stock.naver.com'}
+    headers={**_WISEREPORT_HEADERS, 'Referer': 'http://companyinfo.stock.naver.com'}
     jo = json.loads(requests.get(url, headers=headers).text)
     df = pd.json_normalize(jo, 'DATA')
 
@@ -544,7 +547,7 @@ def free_float_rate(code):
     * code: 종목코드
     '''
     url = f'https://navercomp.wisereport.co.kr/v2/company/c1070001.aspx?cmp_cd={code}'
-    df_list = pd.read_html(url, encoding='utf-8')
+    df_list = pd.read_html(io.StringIO(requests.get(url, headers=_WISEREPORT_HEADERS).text))
     df = df_list[1]
     return float(df[('유동주식', '유동주식비율')][0].replace('%', ''))
 
