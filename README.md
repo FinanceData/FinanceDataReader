@@ -1,21 +1,27 @@
 # FinanceDataReader
 Open Source Financial data reader
 
+**한국어** | [English](https://github.com/FinanceData/FinanceDataReader/blob/master/README.en.md)
+
 # Overview
-The FinanceDataReader is financial data reader(crawler) for finance. <br>
-The main functions are as follows.
+FinanceDataReader는 주가, 지수, 환율, 상품, 경제지표 같은 금융 데이터를 한 줄로 가져오는 파이썬 라이브러리입니다. <br>
+별도의 회원가입, 인증, API 키 설정 없이 설치만 하면 바로 데이터를 가져올 수 있도록 만들었습니다. <br>
+주요 기능은 다음과 같습니다.
 
-* KRX Stock listings (시장별 상장 종목 리스팅): 'KRX', 'KOSPI', 'KOSDAQ', 'KONEX'
-* Global Stock Symbol listings(해외 거래소 상장 종목 리스팅): 'NASDAQ', 'NYSE', 'AMEX', 'S&P500', 'SSE'(상해), 'SZSE'(심천), 'HKEX'(홍콩), 'TSE'(도쿄), 'HOSE'(호치민)
-* KRX delistings: 'KRX-DELISTING'(상장폐지종목), 'KRX-ADMINISTRATIVE' (관리종목), 'KRX-MARCAP'(시가총액)
-* ETF Symbol listings: 'ETF/KR'
-* Stock price(개별종목 가격 데이터): '005930'(Samsung), '091990'(Celltrion Healthcare) ...
-* Stock price(해외 거래소 개별종목 가격 데이터): 'AAPL', 'AMZN', 'GOOG' ... (you can specify exchange(market) and symbol)
-* Indexes: 'KS11'(코스피지수), 'KQ11'(코스닥지수), 'DJI'(다우존스지수), 'IXIC'(나스닥지수), 'US500'(S&P 500지수) ...
-* Exchanges: 'USD/KRW', 'USD/EUR', 'CNY/KRW' ... (조합가능한 화폐별 환율 데이터 일자별 데이터)
-* Cryptocurrency price data (암호화폐 가격 데이터): 'BTC/USD', 'ETH/KRW' ...
+* 시장별 상장 종목 리스팅: 'KRX', 'KOSPI', 'KOSDAQ', 'KONEX'
+* 해외 거래소 상장 종목 리스팅: 'NASDAQ', 'NYSE', 'AMEX', 'S&P500', 'SSE'(상해), 'SZSE'(심천), 'HKEX'(홍콩), 'TSE'(도쿄), 'HOSE'(호치민)
+* KRX 특수 리스팅: 'KRX-DELISTING'(상장폐지종목), 'KRX-ADMIN'(관리종목), 'KRX-MARCAP'(시가총액)
+* ETF 리스팅: 'ETF/KR'
+* 국내 개별종목 가격: '005930'(삼성전자), '000660'(SK하이닉스) ...
+* 해외 개별종목 가격: 'AAPL', 'AMZN', 'GOOG' ... (거래소 지정 가능)
+* 지수: 'KS11'(코스피), 'KQ11'(코스닥), 'KS200'(코스피 200), 'DJI'(다우존스), 'IXIC'(나스닥), 'S&P500' ...
+* 환율: 'USD/KRW', 'USD/EUR', 'CNY/KRW' ... (조합 가능)
+* 암호화폐: 'BTC/USD', 'ETH/KRW' ...
+* 국내 금시세(원/g), 휘발유·경유 평균가(원/L): 'KRX:04020000', 'NAVER:OIL_GSL', 'NAVER:OIL_LO'
+* 국채 수익률: 'KR10YT=RR', 'US10YT=RR' ...
+* 경제지표: FRED('FRED:M2' ...), 한국은행 ECOS('ECOS:722Y001/0101000', 'ECOS-KEYSTAT:K051' ...)
 
-    
+
 # Install
 
 ```bash
@@ -45,17 +51,18 @@ uv tool install finance-datareader
 ```bash
 fdr price 005930 --start 2024              # 삼성전자 2024년~현재
 fdr price AAPL -s 2024-01-01 -e 2024-06-30 # Apple 기간 지정
-fdr price KS11 -s 2024                # 코스피 지수
+fdr price KS11 -s 2024                     # 코스피 지수
 fdr price FRED:DEXKOUS -s 2020             # FRED 달러/원 환율
 fdr price USD/KRW -s 2024                  # 달러 원화 환율
+fdr price KRX:04020000 -s 2024             # 국내 금시세 (원/g)
 ```
 
 ### 스냅샷 데이터 조회 (snap)
 ```bash
 fdr snap KRX/INDEX/LIST                    # KRX 전체 지수 목록
-fdr snap KRX/INDEX/STOCK/1001              # KOSPI 지수 구성종목
+fdr snap KRX/INDEX/STOCK/1001              # 코스피 지수 구성종목
 fdr snap NAVER/FINSTATE/005930             # 삼성전자 재무제표(연간)
-fdr snap NAVER/FINSTATE-1Q/005930          # 삼성전자 분기 재무제표 별도 
+fdr snap NAVER/FINSTATE-1Q/005930          # 삼성전자 분기 재무제표 별도
 fdr snap NAVER/FINSTATE-2Q/005930          # 삼성전자 분기 재무제표 연결
 fdr snap ECOS/KEYSTAT/LIST                 # 100대 경제지표
 ```
@@ -85,14 +92,15 @@ fdr listing KRX -f csv > krx_stocks.csv    # 파일로 저장
 
 import FinanceDataReader as fdr
 
-# KOSPI Index 코스피 지수 데이터 
+# KOSPI Index 코스피 지수 데이터
 df = fdr.DataReader('KS11', '2020') # 2020-01-01 ~ 현재
 df = fdr.DataReader('KS11', '2022-01-01', '2022-12-31') # 2022-01-01 ~ 2022-12-31
 
 # KRX Indices 국내 지수 데이터
 df = fdr.DataReader('KS11') # KOSPI 지수 (KRX)
 df = fdr.DataReader('KQ11') # KOSDAQ 지수 (KRX)
-df = fdr.DataReader('KS200') # KOSPI 200 (KRX)
+df = fdr.DataReader('KS200') # KOSPI 200 (KRX, '^KS200'도 같은 데이터)
+df = fdr.DataReader('KRX-INDEX:1028', '2023') # KRX 지수코드로 지정 (1001: 코스피, 2001: 코스닥, 1028: 코스피 200)
 
 # US market Indices 미국 시장 지수 데이터
 df = fdr.DataReader('DJI') # 다우존스 지수 (DJI - Dow Jones Industrial Average)
@@ -109,10 +117,13 @@ df = fdr.DataReader('FTSE') # 영국 FTSE100 (FTSE 100 - Financial Times Stock E
 df = fdr.DataReader('FCHI') # 프랑스 FCHI 지수 (CAC 40 - CAC quarante)
 df = fdr.DataReader('GDAXI') # 독일 닥스지수  (DAX30 - germany-30)
 
-# KRX stock price 국내 시장 개별종목
-df = fdr.DataReader('005930') # 삼성전자 전체 (1999년 ~ 현재)
-df = fdr.DataReader('000660') # SK하이닉스 전체 (1999년 ~ 현재)
-df = fdr.DataReader('068270') # 셀트리온 전체 (2004년 상장 ~ 현재)
+# KRX stock price 국내 시장 개별종목 (네이버, 최근 3,000 거래일)
+df = fdr.DataReader('005930') # 삼성전자
+df = fdr.DataReader('000660') # SK하이닉스
+df = fdr.DataReader('068270') # 셀트리온
+
+# 더 오래된 국내 종목 데이터는 야후 파이낸스 (2000년 ~ 현재)
+df = fdr.DataReader('YAHOO:005930.KS', '2000') # 삼성전자 (코스피 종목은 .KS, 코스닥 종목은 .KQ)
 
 # 여러 종목 종가(Close) 한번에
 # 삼성전자(005930), SK하이닉스(000660), 기아(000270), 카카오(035720), KB금융(105560)
@@ -138,11 +149,6 @@ df = fdr.DataReader('TSE:9984', '2020-01-01') # SoftBank Group Corp 소프트뱅
 df = fdr.DataReader('HOSE:VCB', '2020-01-01') # 베트남 무역은행(VCB)
 df = fdr.DataReader('HOSE:VIC') # Vingroup (JSC)
 
-# 글로벌 동일한 종목코드 경우 거래소를 지정
-df = fdr.DataReader('000150', '2020-01-01') # 두산:KRX 종목 (기본:네이버 파이낸스)
-df = fdr.DataReader('KRX:000150', '2020-01-01') # 두산:KRX 종목 (한국거래소 데이터)
-df = fdr.DataReader('SSE:000150', '2020-01-01') # SSE 380 Dividend Index (상하이 거래소)
-
 # 상품 선물 가격 데이터
 df = fdr.DataReader('CL=F') # WTI유 선물 Crude Oil (NYMEX)
 df = fdr.DataReader('BZ=F') # 브렌트유 선물 Brent Oil (NYMEX)
@@ -150,6 +156,12 @@ df = fdr.DataReader('NG=F') # 천연가스 선물 (NYMEX)
 df = fdr.DataReader('GC=F') # 금 선물 (COMEX)
 df = fdr.DataReader('SI=F') # 은 선물 (COMEX)
 df = fdr.DataReader('HG=F') # 구리 선물 (COMEX)
+
+# 국내 금시세, 휘발유·경유 평균가 (네이버, 종가와 등락률만 제공)
+df = fdr.DataReader('KRX:04020000') # 국내 금 원/g, KRX 금시장 (2014-03-24 ~ 현재, 'NAVER:M04020000'도 같음)
+df = fdr.DataReader('NAVER:OIL_GSL') # 휘발유 전국 평균가 원/L (2008-04-15 ~ 현재)
+df = fdr.DataReader('NAVER:OIL_LO') # 경유 전국 평균가 원/L (2008-04-15 ~ 현재)
+df = fdr.DataReader('NAVER:OIL_GSL,OIL_LO') # 휘발유, 경유 종가 한번에
 
 # 환율: 여러 조합 가능(지원 심볼: ['KRW', 'EUR', 'CNY', 'JPY', 'CHF'])
 df = fdr.DataReader('USD/KRW') # 달러 원화
@@ -165,15 +177,17 @@ df = fdr.DataReader('ETH/KRW') # 이더리움/원화
 df = fdr.DataReader('BTC/USD') # 비트코인/달러
 df = fdr.DataReader('ETH/USD') # 이더리움/달러
 
-# KRX delisting stock data 상장폐지 종목 전체 가격 데이터
-df = fdr.DataReader('KRX-DELISTING:036360') # 3SOFT(036360)
-
-# 미국 국채 채권 수익률
+# 미국 국채 채권 수익률 (야후 파이낸스, 1980년 ~)
 df = fdr.DataReader('US5YT')   # 5년 만기 미국국채 수익률
 df = fdr.DataReader('US10YT') # 10년 만기 미국국채 수익률
 df = fdr.DataReader('US30YT') # 30년 만기 미국국채 수익률
 
-# 종목 리스팅 
+# 국채 수익률 (네이버, 최근 약 3년)
+df = fdr.DataReader('KR10YT=RR') # 한국 국고채 10년
+df = fdr.DataReader('KR1YT=RR,KR3YT=RR,KR10YT=RR') # 한국 국고채 1년, 3년, 10년 한번에
+df = fdr.DataReader('US10YT=RR') # 미국 국채 10년
+
+# 종목 리스팅
 # KRX 상장회사(발행회사)목록 (가격 중심, 주식 종목) - 시가총액순
 stocks = fdr.StockListing('KRX') # KRX 종목(=코스피+코스닥+코넥스)
 stocks = fdr.StockListing('KOSPI') # KOSPI 종목
@@ -186,12 +200,13 @@ stocks = fdr.StockListing('KOSPI-DESC') # KOSPI 종목
 stocks = fdr.StockListing('KOSDAQ-DESC') # KOSDAQ 종목
 stocks = fdr.StockListing('KONEX-DESC') # KONEX 종목
 
-## KRX 특수 종목 리스팅 (상장폐지 종목, 관리종목)
+## KRX 특수 종목 리스팅 (상장폐지 종목, 관리종목, 시가총액)
 stocks = fdr.StockListing('KRX-DELISTING') # 상장폐지 종목 전체
 stocks = fdr.StockListing('KRX-ADMIN') # KRX 관리종목
+stocks = fdr.StockListing('KRX-MARCAP') # KRX 시가총액
 
 ## US Market listings 미국 시장 거래소별 전종목 리스팅
-stocks = fdr.StockListing('S&P500') # S&P500 종목  
+stocks = fdr.StockListing('S&P500') # S&P500 종목
 stocks = fdr.StockListing('NASDAQ') # 나스닥 (NASDAQ) 종목
 stocks = fdr.StockListing('NYSE') # 뉴욕증권거래소 (NYSE) 종목
 
@@ -213,15 +228,20 @@ df = fdr.DataReader('FRED:T10Y2Y') # 미국 장단기금리차 (1980년 ~)
 ## 달러 인덱스
 df = fdr.DataReader('^NYICDX') # ICE U.S. Dollar Index (^NYICDX) 달러인덱스 (1980~현재)
 
-## FRED 데이터 여러 항목 한번에 
+## FRED 데이터 여러 항목 한번에
 df = fdr.DataReader('FRED:M2,HSN1F,NASDAQCOM')  # M2 통화량, HSN1F 주택판매지수, NASDAQCOM 나스닥종합지수
 
-##  KRX지수및 지수 구 성종목
-df = fdr.SnapDataReader('KRX/INDEX/LIST') # KRX 전체 지수목록
+# 한국은행 ECOS 데이터 (API 키 없이 사용)
+## 'ECOS:통계표코드/항목코드' (코드는 ECOS 통계검색 화면에서 확인)
+df = fdr.DataReader('ECOS:722Y001/0101000', '2020') # 한국은행 기준금리
 
-df = fdr.SnapDataReader('KRX/INDEX/STOCK/1001') # KOSPI 지수구성종목
-df = fdr.SnapDataReader('KRX/INDEX/STOCK/1028') # 코스피 200
-df = fdr.SnapDataReader('KRX/INDEX/STOCK/5106') # KRX ESG Leaders 150 테마 지수 구성종목
+## 100대 통계지표 ('ECOS-KEYSTAT:키')
+keystat = fdr.SnapDataReader('ECOS/KEYSTAT/LIST') # 100대 통계지표 목록과 키
+df = fdr.DataReader('ECOS-KEYSTAT:K051') # 100대 통계지표 중 K051
+
+## KRX 지수 목록과 지수 구성종목
+df = fdr.SnapDataReader('KRX/INDEX/LIST') # KRX 전체 지수목록
+df = fdr.SnapDataReader('KRX/INDEX/STOCK/1001') # 코스피 지수 구성종목
 
 ## 재무제표
 fs = fdr.SnapDataReader('NAVER/FINSTATE/005930') # 연간 주재무제표
@@ -239,27 +259,32 @@ fs = fdr.SnapDataReader('NAVER/FINSTATE-3Q/005930') # 분기 K-GAAP 개별
 fs = fdr.SnapDataReader('NAVER/FINSTATE-4Q/005930') # 분기 K-GAAP 연결
 
 ## 데이터 소스 지정
-# 지정하지 않은 경우 (NAVER에서 가져오며 2000년 이후 데이터)
-fdr.DataReader('000100') # (기간 지정 하지 않은 경우) 
+# 지정하지 않은 경우 (네이버, 최근 3,000 거래일)
+fdr.DataReader('000100') # (기간 지정 하지 않은 경우)
 fdr.DataReader('000100', '2023') # 2023년 ~ 현재까지 가격 데이터
 fdr.DataReader('000100', '2023', '2024') # 2023년 데이터
 
-# KRX (2000년 이전 데이터 가능, 상세한 추가 필드)
-fdr.DataReader('KRX:000100') # 1995-05-02 ~ 현재 (2년단위로 가져와  합쳐서 반환)
-fdr.DataReader('KRX:000100', '2020') # 2020년 ~ 현재까지 가격 데이터
-fdr.DataReader('KRX:000100', '1900') # 최대 데이터 (1995-05-02 ~ 현재까지)
-fdr.DataReader('KRX:000100', '2023-09-23', '2024-12-31') # (기간 지정) 2년 단위로 가져와 병합
-
-# NAVER (2000년 이후 데이터)
-fdr.DataReader('NAVER:000100') # 2000년~현재 데이터
+# NAVER (최근 3,000 거래일)
+fdr.DataReader('NAVER:000100') # 최근 3,000 거래일
 fdr.DataReader('NAVER:000100', '2023') # 2023년 ~ 현재까지 가격 데이터
 fdr.DataReader('NAVER:000100', '2023', '2024') # 2023년 데이터
 
-# YAHOO
+# YAHOO (2000년 이후 데이터)
 fdr.DataReader('YAHOO:000100.KS') # 2000년 이후 데이터
 fdr.DataReader('YAHOO:000100.KS', '2023') # 2023년 ~ 현재까지 가격 데이터
 fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023년 데이터
 ```
+
+## KRX 데이터와 알려진 제한
+* KRX 데이터는 [fdr_krx_data_cache](https://github.com/FinanceData/fdr_krx_data_cache)를 통해 가져오므로 별도 로그인이나 인증 없이 사용할 수 있습니다. 캐시에 있는 데이터는 다음과 같습니다.
+  * 종목 리스팅: `KRX`, `KOSPI`, `KOSDAQ`, `KONEX`, `KRX-DESC`, `KRX-MARCAP`, `KRX-DELISTING` 등
+  * 지수 가격: 코스피(`KS11`, `KRX-INDEX:1001`), 코스닥(`KQ11`, `KRX-INDEX:2001`), 코스피 200(`KS200`, `KRX-INDEX:1028`)
+  * 지수 목록(`KRX/INDEX/LIST`), 코스피 구성종목(`KRX/INDEX/STOCK/1001`)
+* 캐시에 없는 아래 데이터는 대체 방법을 알려주는 오류(`ValueError`)를 냅니다.
+  * `KRX:005930`, `KRX-DETAIL:005930` 개별종목 가격: 기본 소스(`005930`)나 `YAHOO:005930.KS`를 사용하세요.
+  * `KRX-DELISTING:036360` 상장폐지 종목 가격
+  * 위 세 지수 외의 `KRX-INDEX:` 지수 가격과 코스피 외의 지수 구성종목
+* 국내 종목 가격의 기본 소스(네이버)는 최근 3,000 거래일까지만 제공합니다. 그보다 오래된 데이터는 `YAHOO:005930.KS`(코스닥 종목은 `.KQ`)처럼 야후 파이낸스를 지정하세요.
 
 ## Using FinanceDataReader
 * [Users-Guide](https://github.com/FinanceData/FinanceDataReader/wiki/Users-Guide)
@@ -270,7 +295,7 @@ fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023년 데이터
 * [여러 종목 가격을 한번에](https://financedata.notion.site/FinanceDataReader-d976a299889143519793bcc45e491a73?pvs=4)
 
 ## FinanceDataReader Notebooks
-* [S&P500 가격 데이터 수집과 수익률 분석](https://nbviewer.jupyter.org/710b8f0a4bd9a8df91ae1be6c7e838b1) 
+* [S&P500 가격 데이터 수집과 수익률 분석](https://nbviewer.jupyter.org/710b8f0a4bd9a8df91ae1be6c7e838b1)
 * [S&P500 팩터 데이터 수집과 분석](https://nbviewer.jupyter.org/35a1b0d5248bc9b09513e53be437ac42)
 
 ---
