@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -6,7 +7,7 @@ import pytest
 from FinanceDataReader.krx import data, listing
 
 
-@pytest.fixture(params=["index", "stock", "delisting"])
+@pytest.fixture(params=["index", "stock", "delisting", "delisting_price"])
 def reader(request, monkeypatch):
     windows = []
 
@@ -23,7 +24,7 @@ def reader(request, monkeypatch):
             ):
                 frame[column] = "1"
             return frame
-        if request.param == "stock":
+        if request.param in ("stock", "delisting_price"):
             return pd.DataFrame({"Date": dates, "Close": 1})
         return pd.DataFrame({"DelistingDate": dates, "Name": "stock"})
 
@@ -33,6 +34,14 @@ def reader(request, monkeypatch):
     elif request.param == "stock":
         monkeypatch.setattr(data, "_krx_stock_price_2years", fetch)
         read, args = data._krx_stock_price, ("KR7005930003",)
+    elif request.param == "delisting_price":
+        # _krx_delisting_price looks up the full code from the KRX finder before fetching windows
+        class FinderResponse:
+            text = json.dumps({"block1": [{"short_code": "000000", "full_code": "KR7000000000"}]})
+
+        monkeypatch.setattr(data.requests, "post", lambda *args, **kwargs: FinderResponse())
+        monkeypatch.setattr(data, "_krx_delisting_price_2years", fetch)
+        read, args = data._krx_delisting_price, ("000000",)
     else:
         monkeypatch.setattr(listing, "_krx_delisting_2years", fetch)
         read, args = listing._krx_delisting, ()
