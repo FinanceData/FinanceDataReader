@@ -16,8 +16,8 @@ def _naver_data_reader(symbol, start, end):
     df = pd.read_csv(StringIO(data), delimiter='|', header=None, dtype={0:str})
     df.columns  = ['Date', 'Open', 'High', 'Low', 'Close', 'Volume']
     df['Date'] = pd.to_datetime(df['Date'], format='%Y%m%d')
-    df.set_index('Date', inplace=True)
-    df.sort_index(inplace=True)
+    df = df.set_index('Date')
+    df = df.sort_index()
     df['Change'] = df['Close'].pct_change()
     return df.loc[start:end]
 

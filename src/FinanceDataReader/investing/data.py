@@ -94,6 +94,6 @@ class InvestingDailyReader:
         merged['Change'] = merged['Change'].str.replace(',', '').str.rstrip('%').astype('float') / 100.0
         merged = merged.sort_index()
 
-        merged.set_index('Date', inplace=True)
-        merged.sort_index(inplace=True)
+        merged = merged.set_index('Date')
+        merged = merged.sort_index()
         return merged
