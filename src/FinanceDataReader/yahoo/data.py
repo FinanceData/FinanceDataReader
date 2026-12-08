@@ -3,7 +3,7 @@
 
 import requests
 import pandas as pd
-import time
+import calendar
 from datetime import timedelta
 from FinanceDataReader._utils import (_convert_letter_to_num, _validate_dates)
 
@@ -26,9 +26,21 @@ def _map_symbol(symbol, exchange):
     symbol += '.VN' if exchange=='HOSE' else ''
     return symbol
 
+def _yahoo_period(start, end):
+    '''
+    Yahoo chart API 의 period1/period2 (UTC 초)를 만듭니다.
+    period2 는 미포함이고 일봉 시각은 거래소 개장 시각이라, 날짜 경계로 자르면
+    종료일 봉이 빠지거나(시간대에 따라) 시작일 봉이 빠집니다.
+    앞뒤로 넉넉히 요청한 뒤 날짜로 다시 자릅니다 (_yahoo_data_reader).
+    '''
+    start_day = pd.Timestamp(start).normalize()
+    end_day = pd.Timestamp(end).normalize()
+    period1 = calendar.timegm((start_day - timedelta(days=1)).timetuple())
+    period2 = calendar.timegm((end_day + timedelta(days=2)).timetuple())
+    return period1, period2
+
 def _yahoo_data_reader(symbol, exchange, start, end):
-    start_ts = int(time.mktime(start.timetuple()))
-    end_ts = int(time.mktime(end.timetuple()))
+    start_ts, end_ts = _yahoo_period(start, end)
 
     url = (
         f'https://query2.finance.yahoo.com/v8/finance/chart/{_map_symbol(symbol, exchange)}?'
@@ -43,6 +55,8 @@ def _yahoo_data_reader(symbol, exchange, start, end):
 
     col_map = {'open':'Open', 'high':'High', 'low':'Low', 'close':'Close', 'volume':'Volume', 'adjclose':'Adj Close'}
     df = pd.DataFrame(data=values, index=index)
+    # 시작일·종료일 모두 포함 (KRX·Naver 리더와 동일)
+    df = df[(df.index >= pd.Timestamp(start).normalize()) & (df.index <= pd.Timestamp(end).normalize())]
     df = df.rename(columns=col_map) # columns rename
     df = df[col_map.values()] # columns reorder
     # Yahoo can append an updated quote for the same daily bar; keep the final row.
@@ -53,7 +67,7 @@ class YahooDailyReader:
     def __init__(self, symbol, start=None, end=None, exchange=None):
         start, end = _validate_dates(start, end)
         self.start = start
-        self.end = end + timedelta(days=1) if start == end else end
+        self.end = end
         self.symbol = symbol.upper()
         self.exchange = exchange.upper() if exchange else ''
 

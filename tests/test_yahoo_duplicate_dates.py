@@ -1,4 +1,3 @@
-from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
@@ -28,6 +27,15 @@ def chart_response(timestamps, rows):
             'error': None,
         },
     }
+
+
+def assert_request_covers(url, start, end):
+    # The request window must cover the whole start..end days (UTC); its exact padding is
+    # checked in test_yahoo_date_range.py.
+    query = parse_qs(urlparse(url).query)
+    assert int(query['period1'][0]) <= pd.Timestamp(start, tz='UTC').timestamp()
+    assert int(query['period2'][0]) >= (pd.Timestamp(end, tz='UTC') + pd.Timedelta(days=1)).timestamp()
+    assert query['interval'] == ['1d']
 
 
 def mock_charts(monkeypatch, responses):
@@ -105,10 +113,7 @@ def test_yahoo_unique_dates_and_request_bounds_are_preserved(monkeypatch):
     expected = pd.DataFrame(rows, columns=COLUMNS,
                             index=pd.to_datetime(['2026-03-19', '2026-03-20']))
     pd.testing.assert_frame_equal(actual, expected, check_index_type=False)
-    query = parse_qs(urlparse(requested[0]).query)
-    assert datetime.fromtimestamp(int(query['period1'][0])) == datetime(2026, 3, 19)
-    assert datetime.fromtimestamp(int(query['period2'][0])) == datetime(2026, 3, 21)
-    assert query['interval'] == ['1d']
+    assert_request_covers(requested[0], '2026-03-19', '2026-03-21')
 
 
 def test_yahoo_single_day_request_keeps_next_day_end_boundary(monkeypatch):
@@ -121,6 +126,4 @@ def test_yahoo_single_day_request_keeps_next_day_end_boundary(monkeypatch):
     expected = pd.DataFrame([rows[-1]], columns=COLUMNS,
                             index=pd.to_datetime(['2026-03-20']))
     pd.testing.assert_frame_equal(actual, expected, check_index_type=False)
-    query = parse_qs(urlparse(requested[0]).query)
-    assert datetime.fromtimestamp(int(query['period1'][0])) == datetime(2026, 3, 20)
-    assert datetime.fromtimestamp(int(query['period2'][0])) == datetime(2026, 3, 21)
+    assert_request_covers(requested[0], '2026-03-20', '2026-03-20')
