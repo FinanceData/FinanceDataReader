@@ -55,6 +55,12 @@ class FakeYahoo:
 @pytest.fixture(params=["UTC", "Asia/Seoul", "America/New_York"])
 def local_tz(request):
     """결과가 컴퓨터 시간대와 무관해야 함"""
+    if not hasattr(time, "tzset"):
+        # Windows 에는 time.tzset() 이 없어 시간대를 바꿀 수 없음: 현재 컴퓨터 시간대로 한 번만 확인
+        if request.param != "UTC":
+            pytest.skip("time.tzset() is not available on this platform")
+        yield None
+        return
     old = os.environ.get("TZ")
     os.environ["TZ"] = request.param
     time.tzset()
