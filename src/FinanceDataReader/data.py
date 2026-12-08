@@ -33,7 +33,7 @@ def DataReader(symbol:str, start=None, end=None, exchange=None, data_source=None
 
     usage:
         - fdr.DataReader('KRX:KOSPI', '2020')
-        - fdr.DataReader('ECOS:한국은행기준금리', '1990-01-01')
+        - fdr.DataReader('ECOS:722Y001/0101000', '1990-01-01') # 한국은행 기준금리 (통계표코드/항목코드)
     '''
 
     if data_source or exchange:
