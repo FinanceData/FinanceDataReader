@@ -84,6 +84,14 @@ def DataReader(symbol:str, start=None, end=None, exchange=None, data_source=None
         #     symbol = krx_index_symbol_map[symbol]
         #     return KrxIndexReader(symbol, start, end).read()
 
+        # 1-1-1) '^KS200': Yahoo 에 과거 데이터가 없어(당일 시세만 제공) KRX 기준 'KS200' 데이터를 반환합니다
+        # Yahoo 결과와 같은 이름의 'Adj Close' 컬럼을 함께 둡니다 (지수라 Close 와 동일)
+        if symbol == '^KS200':
+            df = KrxIndexReaderCache('ks200', start, end).read()
+            if len(df):
+                df['Adj Close'] = df['Close']
+            return df
+
         # 1-2) yahoo major indices
         yahoo_index_symbol_map = { 
             'DJI':'^DJI', 'IXIC':'^IXIC', 'US500':'^GSPC', 'S&P500':'^GSPC',

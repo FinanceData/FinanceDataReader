@@ -61,9 +61,9 @@ def test_pair_with_history_does_not_fall_back(monkeypatch):
 
 
 def test_symbol_without_data_returns_empty_frame(monkeypatch):
-    mock_charts(monkeypatch, {'^KS200': empty_response()})
+    mock_charts(monkeypatch, {'XYZQ': empty_response()})
 
-    df = fdr.DataReader('^KS200', '2026-11-01', '2026-11-30')
+    df = fdr.DataReader('XYZQ', '2026-11-01', '2026-11-30')
 
     assert df.empty
     assert list(df.columns) == COLUMNS
