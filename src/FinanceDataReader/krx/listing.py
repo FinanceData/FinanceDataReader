@@ -45,6 +45,16 @@ class _KrxListingFrame(pd.DataFrame):
         return super().__getattr__(name)
 
 
+def _read_cache_csv(url, **kwargs):
+    '''
+    fdr_krx_data_cache 의 CSV를 읽습니다.
+    캐시 CSV에 저장된 이름 없는 인덱스 컬럼('Unnamed: 0')은 버립니다.
+    '''
+    df = pd.read_csv(url, **kwargs)
+    unnamed = [c for c in df.columns if str(c).startswith('Unnamed:')]
+    return df.drop(columns=unnamed)
+
+
 def _with_legacy_change_ratio(df):
     '''
     등락률 컬럼은 'ChangesRatio' 입니다.
@@ -76,7 +86,7 @@ class KrxMarcapListingCache:
         # https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/krx/2026-03-11.csv
         # 해당 날짜의 데이터를 가져옴
         url = f'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/krx/{formatted_date}.csv'
-        df = pd.read_csv(url, dtype={'Code': str, 'Dept': str, 'ChangeCode': str, 'MarketId': str})
+        df = _read_cache_csv(url, dtype={'Code': str, 'Dept': str, 'ChangeCode': str, 'MarketId': str})
         if 'ChangesRatio' not in df.columns:
             df = df.rename(columns={'ChagesRatio': 'ChangesRatio'})
         df = _with_legacy_change_ratio(df)
@@ -172,7 +182,7 @@ class KrxStockListingCache: # descriptive information
             raise ValueError(f"market shoud be one of {mkt_list}")
 
         csv_url = f'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/desc/{formatted_date}.csv'
-        df = pd.read_csv(csv_url, dtype={'Code': str})
+        df = _read_cache_csv(csv_url, dtype={'Code': str})
         df['ListingDate'] = pd.to_datetime(df['ListingDate'], errors='coerce')
 
         if self.market in ['KOSPI-DESC', 'KOSDAQ-DESC', 'KONEX-DESC']:
@@ -328,7 +338,7 @@ class KrxDelistingCache:
         csv_url = f'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/delisting/{formatted_date}.csv'
         
         try:
-            df = pd.read_csv(csv_url, dtype={'Symbol': str, 'ToSymbol': str})
+            df = _read_cache_csv(csv_url, dtype={'Symbol': str, 'ToSymbol': str})
         except Exception as e:
             df = pd.DataFrame()
         
