@@ -15,7 +15,7 @@ from FinanceDataReader.nasdaq.listing import (NasdaqStockListing)
 from FinanceDataReader.wikipedia.listing import (WikipediaStockListing)
 from FinanceDataReader.investing.data import (InvestingDailyReader)
 from FinanceDataReader.investing.listing import (InvestingEtfListing)
-from FinanceDataReader.naver.data import (NaverDailyReader)
+from FinanceDataReader.naver.data import (NaverDailyReader, NaverBondReader, is_bond_symbol)
 from FinanceDataReader.naver.snap import (NaverSnapReader)
 from FinanceDataReader.naver.listing import (NaverStockListing, NaverEtfListing)
 from FinanceDataReader.fred.data import (FredReader)
@@ -56,6 +56,10 @@ def DataReader(symbol:str, start=None, end=None, exchange=None, data_source=None
     symbol = ''.join(symbol.split()) # remove whtiespace
 
     source, codes = symbol.split(':') if ':' in symbol else (None, symbol)
+
+    # 국채 수익률 ('KR10YT=RR', 'INVESTING:KR10YT=RR', 'NAVER:KR10YT=RR')
+    if source in (None, 'INVESTING', 'NAVER') and is_bond_symbol(codes):
+        return NaverBondReader(codes, start, end).read()
 
     ## major symbols (data source NOT specified)
     if not source: # source not specified -> stocks
