@@ -49,7 +49,7 @@ class NaverDailyReader:
 
 # 국채 수익률 (Reuters 코드: 'KR10YT=RR', 'US10YT=RR' ...)
 BOND_SYMBOL_RE = re.compile(r'^[A-Z]{2}\d{1,2}[MY]T=RR$')
-_BOND_URL = 'https://api.stock.naver.com/marketindex/bond/{}/prices'
+_MARKETINDEX_URL = 'https://api.stock.naver.com/marketindex/{}/{}/prices'
 _BOND_PAGE_SIZE = 60 # API 최대값
 _HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'}
 
@@ -60,14 +60,30 @@ def is_bond_symbol(codes):
     code_list = [s for s in codes.split(',') if s]
     return bool(code_list) and all(BOND_SYMBOL_RE.match(s) for s in code_list)
 
-def _naver_bond_reader(symbol, start, end):
+# 금 시세 (KRX 금시장 상품코드 -> 네이버 marketindex 코드)
+GOLD_SYMBOL_MAP = {
+    '04020000': 'M04020000', # KRX 금 99.99% 1Kg (원/g)
+    'M04020000': 'M04020000',
+}
+
+def is_gold_symbol(codes):
     '''
-    네이버 증권 채권 금리 일별 시세 (최근 약 3년)
+    'KRX:04020000', 'NAVER:M04020000' 처럼 국내 금시세 심볼이면 True
+    '''
+    code_list = [s for s in codes.split(',') if s]
+    return bool(code_list) and all(s in GOLD_SYMBOL_MAP for s in code_list)
+
+def _to_num(s):
+    return pd.to_numeric(s.astype(str).str.replace(',', ''), errors='coerce')
+
+def _naver_marketindex_reader(category, symbol, start, end):
+    '''
+    네이버 증권 marketindex 일별 시세 (category: 'bond', 'metals')
     '''
     start, end = pd.Timestamp(start).normalize(), pd.Timestamp(end).normalize()
     rows = []
     for page in range(1, 1000):
-        r = requests.get(_BOND_URL.format(symbol), params={'page': page, 'pageSize': _BOND_PAGE_SIZE}, headers=_HEADERS)
+        r = requests.get(_MARKETINDEX_URL.format(category, symbol), params={'page': page, 'pageSize': _BOND_PAGE_SIZE}, headers=_HEADERS)
         r.raise_for_status()
         items = r.json() if r.text.strip() else []
         if not items:
@@ -84,14 +100,29 @@ def _naver_bond_reader(symbol, start, end):
     df = pd.DataFrame(rows)
     df = pd.DataFrame({
         'Date': pd.to_datetime(df['localTradedAt'].str[:10]),
-        'Open': pd.to_numeric(df['openPrice'], errors='coerce'),
-        'High': pd.to_numeric(df['highPrice'], errors='coerce'),
-        'Low': pd.to_numeric(df['lowPrice'], errors='coerce'),
-        'Close': pd.to_numeric(df['closePrice'], errors='coerce'),
-        'Change': pd.to_numeric(df['fluctuationsRatio'], errors='coerce') / 100,
+        'Open': _to_num(df['openPrice']),
+        'High': _to_num(df['highPrice']),
+        'Low': _to_num(df['lowPrice']),
+        'Close': _to_num(df['closePrice']),
+        'Change': _to_num(df['fluctuationsRatio']) / 100,
     })
+    # 금 시세처럼 시가/고가/저가를 제공하지 않으면 0으로 내려온다
+    for col in ['Open', 'High', 'Low']:
+        df[col] = df[col].mask(df[col] == 0)
     df = df.drop_duplicates('Date').set_index('Date').sort_index()
     return df[(df.index >= start) & (df.index <= end)]
+
+def _naver_bond_reader(symbol, start, end):
+    '''
+    네이버 증권 채권 금리 일별 시세 (최근 약 3년)
+    '''
+    return _naver_marketindex_reader('bond', symbol, start, end)
+
+def _naver_gold_reader(symbol, start, end):
+    '''
+    네이버 증권 국내 금 일별 시세 (원/g, 2014-03-24 이후, 종가만 제공)
+    '''
+    return _naver_marketindex_reader('metals', GOLD_SYMBOL_MAP[symbol], start, end)
 
 class NaverBondReader:
     '''
@@ -110,4 +141,24 @@ class NaverBondReader:
         merged = pd.concat([_naver_bond_reader(c, self.start, self.end)['Close'] for c in code_list], axis=1)
         merged.columns = code_list
         merged.attrs = {'source':'NAVER', 'data':'BOND'}
+        return merged
+
+class NaverGoldReader:
+    '''
+    국내 금시세 ('KRX:04020000', 'NAVER:M04020000'), 원/g
+    '''
+    def __init__(self, symbol, start=None, end=None):
+        self.code = symbol.split(':')[-1]
+        self.start, self.end = _validate_dates(start, end)
+
+    def read(self):
+        code_list = [s.strip() for s in self.code.split(',') if s]
+        if len(code_list) == 1:
+            df = _naver_gold_reader(code_list[0], self.start, self.end)
+            df.attrs = {'source':'NAVER', 'data':'GOLD'}
+            return df
+
+        merged = pd.concat([_naver_gold_reader(c, self.start, self.end)['Close'] for c in code_list], axis=1)
+        merged.columns = code_list
+        merged.attrs = {'source':'NAVER', 'data':'GOLD'}
         return merged
