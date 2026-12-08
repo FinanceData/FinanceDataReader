@@ -243,36 +243,54 @@ def stock_price_day(code, start=None, end=None):
     return df.query('index>=%r and index<=%r' % (start, end))
 
 
+_MINUTE_COLUMNS = {
+    # 새 네이버증권(stock.naver.com) 분봉 API 필드 -> 기존 컬럼
+    'currentPrice': '체결가',
+    'changePrice': '전일비',
+    'askPrice': '매도',
+    'bidPrice': '매수',
+    'tradingVolume': '거래량',
+    'executedVolume': '변동량',
+    'tradingValue': '거래대금',
+}
+
 def stock_price_minute(code, date=None):
     '''
-    지정한 날짜의 분봉 데이터를 데이터프레임으로 반환합니다 (지난 5영업일까지 가능)
+    지정한 날짜의 분봉 데이터를 데이터프레임으로 반환합니다 (최근 6영업일 정도까지 가능)
     * code: 종목코드
     * date: 날짜 (기본값: 오늘)
+
+    거래량은 누적 거래량, 변동량은 해당 1분 동안의 거래량, 거래대금은 누적 거래대금(백만원)입니다.
+    전일비는 하락이면 음수입니다. 정규장 이후 시간외 거래 시각도 포함됩니다.
+    데이터가 없는 날(휴장일, 제공 기간 이전)은 빈 데이터프레임을 반환합니다.
     '''
-    dt = datetime.today() if date==None else pd.to_datetime(date)
-    dt_str = dt.strftime('%Y%m%d')
+    dt = datetime.today() if date is None else pd.to_datetime(date)
+    url = f'https://stock.naver.com/api/stockSecurity/items/v2/domestic/{code}/intraday-prices/paged'
+    headers = {'User-Agent':'Mozilla/5.0 AppleWebKit/537.36 Edg/122.0.0.0'}
 
-    df_list = []
-    prev_html = ''
+    rows, index, base_traded_at = [], 0, None
+    while True:
+        params = {'tradedDate': dt.strftime('%Y-%m-%d'), 'size': 100, 'index': index}
+        if base_traded_at:
+            params['baseTradedAt'] = base_traded_at # 장중에도 같은 시점 기준으로 페이지를 넘김
+        r = requests.get(url, params=params, headers=headers)
+        r.raise_for_status()
+        j = r.json()
+        rows.extend(j.get('items') or [])
+        base_traded_at = j.get('baseTradedAt')
+        if not j.get('hasNext') or not j.get('items'):
+            break
+        index += 1
 
-    # 1~40 page 크롤링
-    for page in range(1,50):
-        url = f'https://finance.naver.com/item/sise_time.nhn?code={code}&thistime={dt_str}180000&page={page}'
-        r = requests.get(url, headers={'user-agent': 'Mozilla/5.0'})
-        df = pd.read_html(r.text, header=0)[0]
-        if page > 1 and prev_html==r.text:
-            break
-        prev_html = r.text
-        df.dropna(inplace=True)
-        df_list.append(df)
-        if len(df) == 0 or df.iloc[-1, 0] == '09:00':
-            break
-    result = pd.concat(df_list)
-    result['체결시각'] = dt.strftime('%Y-%m-%d') + ' ' + result['체결시각']
-    result['체결시각'] = pd.to_datetime(result['체결시각'])
-    result.set_index('체결시각', inplace=True)
-    result.sort_index(inplace=True)
-    return result
+    df = pd.DataFrame(rows, columns=['localTradedAt', 'priceMovement', *_MINUTE_COLUMNS])
+    df['체결시각'] = pd.to_datetime(df['localTradedAt'].str.slice(0, 19))
+    for key, col in _MINUTE_COLUMNS.items():
+        df[col] = pd.to_numeric(df[key]).astype('Int64')
+    falling = df['priceMovement'].fillna('').str.lower().str.contains('fall|lower')
+    df.loc[falling, '전일비'] = -df.loc[falling, '전일비']
+    df = df[['체결시각', *_MINUTE_COLUMNS.values()]]
+    df = df.drop_duplicates('체결시각').sort_values('체결시각').set_index('체결시각')
+    return df
 
 
 def finstate_detail(code, rpt='0', freq='0', gubun='MAIN'):
