@@ -393,27 +393,56 @@ def invest_index(code, rpt='5', frq='1', finGubun='IFRSL'):
     return df
 
 
-def investors(code):
-    '''
-    투자자별 매매 동향을 반환합니다 (20일)
-    * code: 종목코드
-    '''
-    url = f'https://finance.naver.com/item/frgn.nhn?code={code}'
-    r = requests.get(url, headers={'User-Agent':'Mozilla/5.0 AppleWebKit/537.36 Edg/122.0.0.0'})
-    print()
-    try:
-        df_list = pd.read_html(io.StringIO(r.text), encoding='euc-kr')
-    except ValueError as e:
-        print(e)
-        raise Exception(f'invalid stock code or url: {url}')
+_INVESTORS_COLUMNS = {
+    # 새 네이버증권(stock.naver.com) 투자자 동향 API 필드 -> 기존 컬럼
+    'regularMarketClosingPrice': '종가',
+    'regularMarketChangePrice': '전일비',
+    'regularMarketChangeRate': '등락률',
+    'tradingVolume': '거래량',
+    'organizationNetVolume': '기관순매매량',
+    'foreignNetVolume': '외국인순매매량',
+}
 
-    df = df_list[2].dropna(how='all').copy()
-    df.columns = ['날짜', '종가', '전일비', '등락률', '거래량', '기관순매매량', '외국인순매매량', '외국인보유주수', '외국인보유율']
+def investors(code, count=20):
+    '''
+    투자자별 매매 동향을 반환합니다 (기본 최근 20 거래일, KRX 정규장 기준)
+    * code: 종목코드
+    * count: 가져올 거래일 수
+    '''
+    url = f'https://stock.naver.com/api/stockSecurity/investor-trend/v2/domestic/{code}'
+    headers = {'User-Agent':'Mozilla/5.0 AppleWebKit/537.36 Edg/122.0.0.0'}
+
+    rows, cursor = [], None
+    while len(rows) < count:
+        params = {'exchangeType': 'krx', 'size': min(count - len(rows), 200)}
+        if cursor:
+            params['cursor'] = cursor
+        r = requests.get(url, params=params, headers=headers)
+        r.raise_for_status()
+        j = r.json()
+        for item in j.get('items') or []:
+            krx = item.get('krx')
+            if not krx:
+                continue
+            row = {'날짜': item['localTradedAt']}
+            row.update({col: krx.get(key) for key, col in _INVESTORS_COLUMNS.items()})
+            row['외국인보유주수'] = item.get('foreignHoldingStockQuantity')
+            row['외국인보유율'] = item.get('foreignHoldingRatio')
+            rows.append(row)
+        cursor = j.get('cursor')
+        if not j.get('hasNext') or not cursor:
+            break
+
+    if not rows:
+        raise Exception(f'invalid stock code or no data: {code}')
+
+    df = pd.DataFrame(rows[:count])
     df['날짜'] = pd.to_datetime(df['날짜'])
-    df['등락률'] = df['등락률'].str.replace('%', '').astype('float')
-    df.sort_values('날짜', inplace=True)
-    df.set_index('날짜', inplace=True)
-    return df
+    for col in ['종가', '전일비', '거래량', '기관순매매량', '외국인순매매량', '외국인보유주수']:
+        df[col] = pd.to_numeric(df[col], errors='coerce').astype('Int64')
+    for col in ['등락률', '외국인보유율']:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+    return df.sort_values('날짜').set_index('날짜')
 
 
 def sector_stock_list(verbose=False):
