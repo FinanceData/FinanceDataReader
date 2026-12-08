@@ -162,15 +162,44 @@ def _ecos_keystat(keys, start, end, freq=None):
         stat_search_ds_list.append(stat_search_ds)
     return _ecos_stat(stat_search_ds_list, start, end, base_freq)
 
+def _ecos_series(symbol):
+    ''''통계표코드/항목코드1[/항목코드2[/항목코드3]]' 를 ECOS 조회 조건과 기본 주기로 바꿉니다
+    ex) '722Y001/0101000' -> ({'dsId': '722Y001', 'dsItmId1': 'ACC_ITEM', 'dsItmVal1': '0101000'}, 'D')
+    '''
+    ds_id, *values = [x.strip() for x in symbol.split('/')]
+    if not ds_id or not values or len(values) > 3:
+        raise ValueError(f"invalid ECOS symbol: '{symbol}' - '통계표코드/항목코드' 형식으로 지정하세요 (ex: 'ECOS:722Y001/0101000')")
+
+    # 통계표의 항목 구분(예: ACC_ITEM, GUBUN_CD)
+    items = _ecos_request("OSUUA01R02", {"dsId": ds_id})['data'].get('statClfItmList') or []
+    if not items:
+        raise ValueError(f"invalid ECOS symbol: '{symbol}' - 통계표 '{ds_id}' 를 찾을 수 없습니다")
+    if len(values) > len(items):
+        raise ValueError(f"invalid ECOS symbol: '{symbol}' - 통계표 '{ds_id}' 의 항목은 {len(items)}개입니다")
+
+    # 통계표의 기본 주기(D, M, Q, A)
+    freq_list = _ecos_request("OSUUA01R04", {"dsIdList": [ds_id]})['data'].get('dsUseFreqList') or []
+    base_freq = next((f['dsUseFreq'] for f in freq_list if f.get('baseFreqYn') == 'Y'), 'D')
+
+    ds = {'dsId': ds_id}
+    for n, (item, value) in enumerate(zip(items, values), 1):
+        ds[f'dsItmId{n}'] = item['statItmId']
+        ds[f'dsItmVal{n}'] = value
+    return ds, base_freq
+
 class EcosDataReader: 
     def __init__(self, symbol, start=None, end=None):
-        '''ex) ECOS:722Y001/0101000 (한국은행 기준금리)'''
+        '''ex) ECOS:722Y001/0101000 (한국은행 기준금리)
+        여러 통계는 쉼표로 지정합니다 (주기는 첫 통계 기준) ex) ECOS:722Y001/0101000,817Y002/010200000
+        '''
         self.symbol = symbol
         self.start = datetime(1990,1,1) if start==None else pd.to_datetime(start)
         self.end = datetime.today() if end==None else pd.to_datetime(end)
 
     def read(self):
-        df = _ecos_stat(self.symbol, self.start, self.end, freq='D')
+        series = [_ecos_series(s) for s in self.symbol.split(',') if s.strip()]
+        stat_search_ds_list = [ds for ds, _ in series]
+        df = _ecos_stat(stat_search_ds_list, self.start, self.end, freq=series[0][1])
         df.attrs = {'exchange':'ECOS', 'source':'ECOS', 'data':'SERIES'}
         return df
 
