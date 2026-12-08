@@ -9,99 +9,102 @@ import requests
 from bs4 import BeautifulSoup
 from io import StringIO
 from datetime import datetime
-from itertools import product
 from tqdm import tqdm
 
 # navercomp.wisereport.co.kr (재무제표·투자지표·유동비율) 는 브라우저 User-Agent 가 없는 요청의 연결을 끊습니다 (#294)
 _WISEREPORT_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'}
 
-def _marcap_market_page(sosok, page):
-    url = f'https://finance.naver.com/sise/sise_market_sum.nhn?sosok={sosok}&page={page}'
-
-    # 거래량, 매수호가, 거래대금(백만), 시가총액(억), 영업이익(억), PER(배): cookies = {'field_list': '12|06108810'}
-    # 시가, 매도호가, 전일거래량, 자산총계(억), 영업이익증가율, ROE(%): cookies = {'field_list': '12|01882048'}
-    # 고가, 매수총잔량, 외국인비율, 부채총계(억), 당기순이익(억), ROA(%): cookies = {'field_list': '12|00441424'}
-    # 저가, 매도총잔량, 상장주식수(천주), 매출액(억), 주당순이익(원), PBR(배): cookies = {'field_list': '12|00234202'}
-    # 매출액증가율, 보통주배당금(원), 유보율(%): cookies = {'field_list': '12|00000181'}
-
-    field_list = [
-        # field_list, columns
-        ('12|06108810', ['N', '종목명', '현재가', '전일비', '등락률', '액면가', '거래량', '매수호가', '거래대금', '시가총액', '영업이익', 'PER']),
-        ('12|01882048', ['시가', '매도호가', '전일거래량', '자산총계', '영업이익증가율', 'ROE']),
-        ('12|00441424', ['고가', '매수총잔량', '외국인비율', '부채총계', '당기순이익', 'ROA']),
-        ('12|00234202', ['저가', '매도총잔량', '상장주식수', '매출액', '주당순이익', 'PBR']),
-        ('12|00000181', ['매출액증가율', '보통주배당금', '유보율']),
-    ]
-
-    marcap = pd.DataFrame()
-    marcap['시장'] = sosok
-
-    for field in field_list:
-        f, cols = field
-        cookies = {'field_list': f}
-        html = requests.get(url, cookies=cookies).text
-        df = pd.read_html(html)[1]
-        if len(df) == 0:
-            break
-        marcap[field[1]] = df[field[1]]
-
-    if len(marcap) == 0:
-        return marcap
-    soup = BeautifulSoup(html, 'lxml')
-    table = soup.find_all('table')[1]
-    trs = table.find_all('tr')
-
-    codes = []
-    for tr in trs[1:]:
-        tds = tr.find_all('td')
-        code = tds[1].a['href'].split('=')[1] if len(tds) >= 2 else None
-        codes.append(code)
-
-    marcap.insert(1, '종목코드', codes)
-    marcap.dropna(how='all', inplace=True)
-    marcap.reset_index(drop=True, inplace=True)
-    marcap['등락률'] = marcap['등락률'].astype(str).str.replace('%', '').replace(',', '').astype(float) / 100.0
-    marcap['ROE'] = marcap['ROE'] / 100.0
-    marcap['ROA'] = marcap['ROA'] / 100.0
-    marcap['유보율'] = marcap['유보율'] / 100.0
-
-    marcap = marcap[['N', '종목코드', '종목명', '현재가', '전일비', '등락률', '액면가',
-        '거래량', '시가', '고가', '저가', '매수호가', '매도호가', '매수총잔량', '매도총잔량',
-        '거래대금', '전일거래량', '외국인비율', '상장주식수', '시가총액', '자산총계', '부채총계',
-        '매출액', '매출액증가율', '영업이익', '영업이익증가율', '당기순이익', '주당순이익', '보통주배당금',
-        'PER', 'ROE', 'ROA', 'PBR', '유보율']]
-    return marcap
+# 새 네이버증권(stock.naver.com) 시가총액 순위 API 필드 -> 기존 컬럼, 단위 나눗수
+_MARCAP_COLUMNS = [
+    # 컬럼, (구역, 필드), 나눗수
+    ('현재가', ('krx', 'currentPrice'), 1),
+    ('전일비', ('krx', 'changePrice'), 1),
+    ('등락률', ('krx', 'changeRate'), 100),
+    ('액면가', None, 1),
+    ('거래량', ('krx', 'tradingVolume'), 1),
+    ('시가', ('krx', 'openingPrice'), 1),
+    ('고가', ('krx', 'highPrice'), 1),
+    ('저가', ('krx', 'lowPrice'), 1),
+    ('매수호가', ('krx', 'bidPrice'), 1),
+    ('매도호가', ('krx', 'askPrice'), 1),
+    ('매수총잔량', ('krx', 'bidVolume'), 1),
+    ('매도총잔량', ('krx', 'askVolume'), 1),
+    ('거래대금', ('krx', 'tradingValue'), 1e6), # 백만원
+    ('전일거래량', (None, 'prevTradingVolume'), 1),
+    ('외국인비율', (None, 'foreignHoldRatio'), 1),
+    ('상장주식수', (None, 'listedStockCount'), 1e3), # 천주
+    ('시가총액', ('krx', 'marketCap'), 1e8), # 억원
+    ('자산총계', (None, 'totalAssets'), 1e8),
+    ('부채총계', (None, 'totalLiabilities'), 1e8),
+    ('매출액', (None, 'sales'), 1e8),
+    ('매출액증가율', (None, 'salesIncreaseRate'), 1),
+    ('영업이익', (None, 'operatingProfit'), 1e8),
+    ('영업이익증가율', (None, 'operatingProfitIncreaseRate'), 1),
+    ('당기순이익', (None, 'netIncome'), 1e8),
+    ('주당순이익', (None, 'eps'), 1),
+    ('보통주배당금', (None, 'dividendAmount'), 1),
+    ('PER', (None, 'per'), 1),
+    ('ROE', (None, 'roe'), 100),
+    ('ROA', (None, 'roa'), 100),
+    ('PBR', (None, 'pbr'), 1),
+    ('유보율', (None, 'reserveRatio'), 100),
+]
 
 def marcap(market='KRX', verbose=1):
     '''
     시가총액순 종목 데이터를 반환합니다.
     * market: 'KOSPI'=코스피, 'KOSDAQ'=코스닥, 'KRX'=코스피+코스닥
     * verbose: 1=진행상태를 표시합니다
+
+    단위: 거래대금=백만원, 상장주식수=천주, 시가총액·자산총계·부채총계·매출액·영업이익·당기순이익=억원
+    등락률·ROE·ROA·유보율은 비율(1%=0.01), 전일비는 하락이면 음수입니다.
+    액면가는 새 네이버증권에서 제공하지 않아 값이 비어 있습니다.
     '''
-    kospi_prod = list(product([0], range(1, 32+1)))
-    kosdaq_prod = list(product([1], range(1, 29+1)))
     market = market.strip().upper()
-    if market == 'KOSPI':
-        page_prod = kospi_prod
-        total = 32
-    elif market == 'KOSDAQ':
-        page_prod = kosdaq_prod
-        total = 29
-    elif market == 'KRX':
-        page_prod = kospi_prod + kosdaq_prod
-        total = 32+29
-    else:
+    if market not in ('KOSPI', 'KOSDAQ', 'KRX'):
         raise ValueError("market must be one of 'KOSPI', 'KOSDAQ' or 'KRX'")
 
-    df_list = []
-    for i, (sosok, page) in tqdm(enumerate(page_prod), total=total):
-        df = _marcap_market_page(sosok, page)
-        df_list.append(df)
-        # print('.', end='') if verbose else print('', end='')
+    url = 'https://stock.naver.com/api/domestic/market/stock/ranking'
+    headers = {'User-Agent':'Mozilla/5.0 AppleWebKit/537.36 Edg/122.0.0.0'}
+    params = {'exchangeType': 'krx', 'listingType': 'marketCapDesc', 'size': 100}
+    if market != 'KRX':
+        params['marketType'] = market
 
-    df_merged = pd.concat(df_list)
-    df_merged.sort_values(by='시가총액', ascending=False, inplace=True)
-    return df_merged
+    items, index, progress = [], 0, None
+    while True:
+        r = requests.get(url, params={**params, 'index': index}, headers=headers)
+        r.raise_for_status()
+        j = r.json()
+        items.extend(j.get('items') or [])
+        if verbose and progress is None:
+            progress = tqdm(total=-(-int(j.get('totalCount') or 0) // 100))
+        if progress is not None:
+            progress.update(1)
+        if not j.get('hasNext') or not j.get('items'):
+            break
+        index += 1
+    if progress is not None:
+        progress.close()
+
+    rows = []
+    for item in items:
+        row = {'종목코드': item.get('itemCode'), '종목명': item.get('itemName')}
+        for col, src, div in _MARCAP_COLUMNS:
+            if src is None:
+                row[col] = None
+                continue
+            area, key = src
+            value = (item.get(area) or {}).get(key) if area else item.get(key)
+            value = pd.to_numeric(value, errors='coerce')
+            row[col] = value / div if div != 1 else value
+        rows.append(row)
+
+    columns = ['N', '종목코드', '종목명'] + [col for col, _, _ in _MARCAP_COLUMNS]
+    df = pd.DataFrame(rows, columns=columns[1:])
+    df['액면가'] = pd.to_numeric(df['액면가'])
+    df = df.sort_values('시가총액', ascending=False, kind='stable').reset_index(drop=True)
+    df.insert(0, 'N', range(1, len(df) + 1))
+    return df[columns]
 
 
 def _num(x):
