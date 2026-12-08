@@ -60,18 +60,24 @@ def is_bond_symbol(codes):
     code_list = [s for s in codes.split(',') if s]
     return bool(code_list) and all(BOND_SYMBOL_RE.match(s) for s in code_list)
 
-# 금 시세 (KRX 금시장 상품코드 -> 네이버 marketindex 코드)
-GOLD_SYMBOL_MAP = {
+# 네이버 marketindex 시세 (심볼 -> (카테고리, 네이버 코드)), 종가만 제공
+MARKETINDEX_SYMBOL_MAP = {
+    'M04020000': ('metals', 'M04020000'), # 국내 금 (원/g, 2014-03-24~)
+    'OIL_GSL': ('energy', 'OIL_GSL'), # 국내 휘발유 평균가 (원/L, 2008-04-15~)
+    'OIL_LO': ('energy', 'OIL_LO'), # 국내 경유 평균가 (원/L, 2008-04-15~)
+}
+# KRX 금시장 상품코드 -> 네이버 심볼
+KRX_MARKETINDEX_SYMBOL_MAP = {
     '04020000': 'M04020000', # KRX 금 99.99% 1Kg (원/g)
-    'M04020000': 'M04020000',
 }
 
-def is_gold_symbol(codes):
+def is_marketindex_symbol(codes, source):
     '''
-    'KRX:04020000', 'NAVER:M04020000' 처럼 국내 금시세 심볼이면 True
+    'KRX:04020000', 'NAVER:M04020000', 'NAVER:OIL_GSL' 처럼 네이버 marketindex 심볼이면 True
     '''
+    symbol_map = {'KRX': KRX_MARKETINDEX_SYMBOL_MAP, 'NAVER': MARKETINDEX_SYMBOL_MAP}.get(source, {})
     code_list = [s for s in codes.split(',') if s]
-    return bool(code_list) and all(s in GOLD_SYMBOL_MAP for s in code_list)
+    return bool(code_list) and all(s in symbol_map for s in code_list)
 
 def _to_num(s):
     return pd.to_numeric(s.astype(str).str.replace(',', ''), errors='coerce')
@@ -118,11 +124,13 @@ def _naver_bond_reader(symbol, start, end):
     '''
     return _naver_marketindex_reader('bond', symbol, start, end)
 
-def _naver_gold_reader(symbol, start, end):
+def _naver_symbol_reader(symbol, start, end):
     '''
-    네이버 증권 국내 금 일별 시세 (원/g, 2014-03-24 이후, 종가만 제공)
+    네이버 증권 marketindex 일별 시세 (국내 금, 휘발유, 경유)
     '''
-    return _naver_marketindex_reader('metals', GOLD_SYMBOL_MAP[symbol], start, end)
+    symbol = KRX_MARKETINDEX_SYMBOL_MAP.get(symbol, symbol)
+    category, code = MARKETINDEX_SYMBOL_MAP[symbol]
+    return _naver_marketindex_reader(category, code, start, end)
 
 class NaverBondReader:
     '''
@@ -143,9 +151,10 @@ class NaverBondReader:
         merged.attrs = {'source':'NAVER', 'data':'BOND'}
         return merged
 
-class NaverGoldReader:
+class NaverMarketIndexReader:
     '''
-    국내 금시세 ('KRX:04020000', 'NAVER:M04020000'), 원/g
+    국내 금 원/g ('KRX:04020000', 'NAVER:M04020000')
+    국내 휘발유, 경유 평균가 원/L ('NAVER:OIL_GSL', 'NAVER:OIL_LO')
     '''
     def __init__(self, symbol, start=None, end=None):
         self.code = symbol.split(':')[-1]
@@ -154,11 +163,12 @@ class NaverGoldReader:
     def read(self):
         code_list = [s.strip() for s in self.code.split(',') if s]
         if len(code_list) == 1:
-            df = _naver_gold_reader(code_list[0], self.start, self.end)
-            df.attrs = {'source':'NAVER', 'data':'GOLD'}
+            df = _naver_symbol_reader(code_list[0], self.start, self.end)
+            df.attrs = {'source':'NAVER', 'data':'MARKETINDEX'}
             return df
 
-        merged = pd.concat([_naver_gold_reader(c, self.start, self.end)['Close'] for c in code_list], axis=1)
+        # multiple codes, merge close price data as columns
+        merged = pd.concat([_naver_symbol_reader(c, self.start, self.end)['Close'] for c in code_list], axis=1)
         merged.columns = code_list
-        merged.attrs = {'source':'NAVER', 'data':'GOLD'}
+        merged.attrs = {'source':'NAVER', 'data':'MARKETINDEX'}
         return merged

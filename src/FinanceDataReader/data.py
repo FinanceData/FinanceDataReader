@@ -15,7 +15,7 @@ from FinanceDataReader.nasdaq.listing import (NasdaqStockListing)
 from FinanceDataReader.wikipedia.listing import (WikipediaStockListing)
 from FinanceDataReader.investing.data import (InvestingDailyReader)
 from FinanceDataReader.investing.listing import (InvestingEtfListing)
-from FinanceDataReader.naver.data import (NaverDailyReader, NaverBondReader, NaverGoldReader, is_bond_symbol, is_gold_symbol)
+from FinanceDataReader.naver.data import (NaverDailyReader, NaverBondReader, NaverMarketIndexReader, is_bond_symbol, is_marketindex_symbol)
 from FinanceDataReader.naver.snap import (NaverSnapReader)
 from FinanceDataReader.naver.listing import (NaverStockListing, NaverEtfListing)
 from FinanceDataReader.fred.data import (FredReader)
@@ -61,9 +61,9 @@ def DataReader(symbol:str, start=None, end=None, exchange=None, data_source=None
     if source in (None, 'INVESTING', 'NAVER') and is_bond_symbol(codes):
         return NaverBondReader(codes, start, end).read()
 
-    # 국내 금시세 원/g ('KRX:04020000', 'NAVER:M04020000')
-    if source in ('KRX', 'NAVER') and is_gold_symbol(codes):
-        return NaverGoldReader(codes, start, end).read()
+    # 국내 금 원/g ('KRX:04020000', 'NAVER:M04020000'), 휘발유, 경유 원/L ('NAVER:OIL_GSL', 'NAVER:OIL_LO')
+    if source in ('KRX', 'NAVER') and is_marketindex_symbol(codes, source):
+        return NaverMarketIndexReader(codes, start, end).read()
 
     ## major symbols (data source NOT specified)
     if not source: # source not specified -> stocks
