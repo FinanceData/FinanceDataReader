@@ -18,11 +18,15 @@ def gold(date, close, ratio='0.00'):
     }
 
 
-def test_is_gold_symbol():
-    assert naver.is_gold_symbol('04020000')
-    assert naver.is_gold_symbol('M04020000')
-    assert not naver.is_gold_symbol('005930')
-    assert not naver.is_gold_symbol('')
+def test_is_marketindex_symbol():
+    assert naver.is_marketindex_symbol('04020000', 'KRX')
+    assert naver.is_marketindex_symbol('M04020000', 'NAVER')
+    assert naver.is_marketindex_symbol('OIL_GSL,OIL_LO', 'NAVER')
+    assert not naver.is_marketindex_symbol('OIL_GSL', 'KRX')
+    assert not naver.is_marketindex_symbol('04020000', 'NAVER')
+    assert not naver.is_marketindex_symbol('M04020000', None)
+    assert not naver.is_marketindex_symbol('005930', 'KRX')
+    assert not naver.is_marketindex_symbol('', 'NAVER')
 
 
 def test_krx_gold_symbol(monkeypatch):
@@ -43,3 +47,17 @@ def test_naver_gold_symbol(monkeypatch):
     mock_api(monkeypatch, {'M04020000': [[gold('2026-12-08', '161,400')]]})
     df = fdr.DataReader('NAVER:M04020000', '2026-12-01', '2026-12-31')
     assert df['Close'].iloc[-1] == 161400
+
+
+def test_naver_oil_symbols(monkeypatch):
+    mock_api(monkeypatch, {
+        'OIL_GSL': [[gold('2026-12-08', '1,852.17', '0.10')]],
+        'OIL_LO': [[gold('2026-12-08', '1,840.15', '0.05')]],
+    })
+    df = fdr.DataReader('NAVER:OIL_GSL', '2026-12-01', '2026-12-31')
+    assert df['Close'].iloc[-1] == 1852.17
+    assert df[['Open', 'High', 'Low']].isna().all().all()
+
+    df = fdr.DataReader('NAVER:OIL_GSL,OIL_LO', '2026-12-01', '2026-12-31')
+    assert list(df.columns) == ['OIL_GSL', 'OIL_LO']
+    assert df.loc['2026-12-08', 'OIL_LO'] == 1840.15
