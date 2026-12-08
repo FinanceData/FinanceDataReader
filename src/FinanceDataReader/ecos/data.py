@@ -5,6 +5,7 @@ import requests
 import pandas as pd
 import json
 from datetime import datetime
+from functools import lru_cache
 
 try:
     import urllib3.contrib.pyopenssl
@@ -86,6 +87,28 @@ def _ecos_stat(stat_search_ds_list, start, end, freq='D'):
     df[cols] = df[cols].apply(pd.to_numeric, errors='coerce')
     return df
 
+_ECOS_URL = 'https://ecos.bok.or.kr/serviceEndpoint/httpService/request.json'
+
+def _ecos_request(trx_cd, data):
+    payload = {
+        "header":{
+            "guidSeq":1,"trxCd":trx_cd,"scrId":"IECOSPCM04","sysCd":"03",
+            "fstChnCd":"WEB","langDvsnCd":"KO","envDvsnCd":"D","sndRspnDvsnCd":"S",
+            "sndDtm":"20220822","ipAddr":"124.50.40.5","usrId":"IECOSPC","pageNum":1,"pageCnt":1000
+        },
+        "data":data
+    }
+    res = requests.post(_ECOS_URL, json.dumps(payload))
+    return res.json()
+
+@lru_cache(maxsize=1)
+def _ecos_keystat_list():
+    '''ECOS 100대 통계지표 목록 {키: (지표명, 기본주기)}
+    ECOS가 지표를 바꾸면(예: K268 폐지, K270 추가) 이 목록도 따라 바뀝니다.
+    '''
+    jo = _ecos_request("OSUSC03R01", {"useYn": "Y"})
+    return {x['key100statId']: (x['key100statNm'], x['baseFreq']) for x in jo['data']['dataList']}
+
 def _ecos_keystat(keys, start, end, freq=None):
     '''100대 통계지표 목록의 키를 사용하여 ECOS데이터를 가져옵니다
     '''
@@ -101,24 +124,25 @@ def _ecos_keystat(keys, start, end, freq=None):
         'K465': 'M', 'K466': 'M', 'K358': 'M', 'K359': 'M', 'K360': 'M', 'K467': 'M', 'K155': 'M', 'K353': 'Q', 'K468': 'Q', 'K401': 'M',
         'K405': 'M', 'K406': 'M', 'K402': 'M', 'K403': 'M', 'K404': 'M', 'K407': 'M', 'K408': 'M', 'K409': 'M', 'KN11': 'M', 'K469': 'M'}
 
+    # 현재 ECOS 목록을 우선 사용하고, 가져오지 못하면 내장 목록을 사용합니다
+    try:
+        key_freq_map = {k: f for k, (_, f) in _ecos_keystat_list().items()}
+    except Exception:
+        key_freq_map = base_freq_map
+
     key_list = [keys] if type(keys) == str else keys
-    base_freq = freq if freq else base_freq_map[key_list[0]]
+    for key in key_list:
+        if key not in key_freq_map:
+            raise ValueError(
+                f'invalid key: {key} - ECOS 100대 통계지표에 없는 키입니다 (폐지되었을 수 있습니다). '
+                '현재 키 목록: https://ecos.bok.or.kr/#/StatisticsByTheme/KoreanStat100')
+    base_freq = freq if freq else key_freq_map[key_list[0]]
 
     stat_search_ds_list = []
     for key in key_list:
-        if key not in base_freq_map:
-            raise ValueError(f'invalid key: {key}')
-
-        payload = {
-            "header":{
-                "guidSeq":1,"trxCd":"OSUSC04R01","scrId":"IECOSPCM04","sysCd":"03",
-                "fstChnCd":"WEB","langDvsnCd":"KO","envDvsnCd":"D","sndRspnDvsnCd":"S",
-                "sndDtm":"20220822","ipAddr":"124.50.40.5","usrId":"IECOSPC","pageNum":1,"pageCnt":1000
-            },
-            "data":{"key100statId":key}
-        }
-        res = requests.post('https://ecos.bok.or.kr/serviceEndpoint/httpService/request.json', json.dumps(payload))
-        jo = res.json()
+        jo = _ecos_request("OSUSC04R01", {"key100statId": key})
+        if not jo['data'].get('dsId'):
+            raise ValueError(f'invalid key: {key} - ECOS 에서 통계표 정보를 찾을 수 없습니다')
 
         stat_search_ds = {
             'dsId': jo['data']['dsId'],
