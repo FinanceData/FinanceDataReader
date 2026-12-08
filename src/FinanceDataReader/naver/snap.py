@@ -104,15 +104,21 @@ def marcap(market='KRX', verbose=1):
     return df_merged
 
 
-def _to_float(x, half=None):
-    '''
-    * x: 변환대상 값
-    * half('l' 구분자):None=전체, 0=첫번째 절반, 1=두번째 절반
-    '''
-    x = re.sub(r'[\t\n, 조억원배%]', '', str(x))
-    if half != None and len(x.split('l')) > 1:
-        return pd.to_numeric(x.split('l')[half], errors='coerce').item()
-    return pd.to_numeric(x, errors='coerce').item()
+def _num(x):
+    '''숫자 문자열(콤마, 단위 포함)을 float 로 변환합니다. 값이 없으면 None'''
+    if x is None:
+        return None
+    v = pd.to_numeric(re.sub(r'[,\s원주배%억]', '', str(x)), errors='coerce')
+    return None if pd.isna(v) else float(v)
+
+
+def _stock_naver_json(path):
+    '''stock.naver.com 내부 API 를 호출해 JSON 을 반환합니다'''
+    headers = {'User-Agent':'Mozilla/5.0 AppleWebKit/537.36 Edg/122.0.0.0'}
+    r = requests.get('https://stock.naver.com' + path, headers=headers)
+    r.raise_for_status()
+    return r.json() or {}
+
 
 def factors(code):
     '''
@@ -120,12 +126,16 @@ def factors(code):
     * code: 종목코드
 
     반환값(dict): 반환값의 항목은 다음과 같습니다
-    '회사개요', '시가총액', '상장주식수',
+    '회사개요', '시가총액'(억원), '상장주식수',
     '외국인한도주식수', '외국인보유주식수', '외국인소진율',
     '목표주가', '최고52주', '최저52주',
     'PER', 'EPS', '추정PER', '추정EPS', 'PBR', 'BPS', '배당수익률',
-    '동일업종_PER', '동일업종_등락률'
+    '동일업종_PER', '동일업종_등락률',
     '자사주_보유지분', '자사주_주식수',
+
+    * 외국인한도주식수: 외국인 보유 한도가 없는 종목은 상장주식수, 한도가 있는 종목은 None
+    * PBR, BPS, 추정PER, 추정EPS, 동일업종_PER, 회사개요, 자사주: navercomp.wisereport.co.kr (전일 기준)
+    * 가져오지 못한 항목은 None
     '''
 
     keys = [
@@ -133,82 +143,83 @@ def factors(code):
         '외국인한도주식수', '외국인보유주식수', '외국인소진율',
         '목표주가', '최고52주', '최저52주',
         'PER', 'EPS', '추정PER', '추정EPS', 'PBR', 'BPS', '배당수익률',
-        '동일업종_PER', '동일업종_등락률'
+        '동일업종_PER', '동일업종_등락률',
         '자사주_보유지분', '자사주_주식수',
     ]
     factor_data = dict.fromkeys(keys)
 
-    ## 회사개요
-    url = 'https://finance.naver.com/item/main.nhn?code=' + code
-    r = requests.get(url)
-    soup = BeautifulSoup(r.text, features="lxml")
-
-    summary_info = soup.find(id='summary_info')
-    text = summary_info.text.strip() if summary_info else ''
-    factor_data['회사개요'] = '\n'.join(text.split('\n')[1:4])
-
+    # 시세·외국인·투자지표 (새 네이버증권 stock.naver.com)
     try:
-        df_list = pd.read_html(r.text, match='상장주식수')
-        df = df_list[0]
-        factor_data['시가총액'] = _to_float(df.iloc[0,1])
-        factor_data['상장주식수'] = _to_float(df.iloc[2,1])
-    except ValueError as e:
+        price = _stock_naver_json(f'/api/domestic/detail/{code}/price')
+        snapshot = _stock_naver_json(f'/api/stockSecurity/items/v2/domestic/{code}/price-snapshot').get('krx') or {}
+
+        market_cap = _num(price.get('marketSum'))
+        factor_data['시가총액'] = None if market_cap is None else round(market_cap / 1e8) # 원 -> 억원
+        factor_data['상장주식수'] = _num(price.get('listedStockCnt'))
+        factor_data['외국인보유주식수'] = _num(price.get('frgnHoldCnt'))
+        factor_data['외국인소진율'] = _num(snapshot.get('foreignExhaustionRatio'))
+        hold_ratio = _num(snapshot.get('foreignHoldRatio'))
+        if hold_ratio is not None and hold_ratio == factor_data['외국인소진율']: # 보유 한도 없음
+            factor_data['외국인한도주식수'] = factor_data['상장주식수']
+        factor_data['최고52주'] = _num(snapshot.get('highPriceOf52Weeks') or price.get('week52HighPrice'))
+        factor_data['최저52주'] = _num(snapshot.get('lowPriceOf52Weeks') or price.get('week52LowPrice'))
+        factor_data['PER'] = _num(price.get('per'))
+        factor_data['EPS'] = _num(price.get('eps'))
+        factor_data['배당수익률'] = _num(price.get('dividendRate'))
+    except (requests.RequestException, ValueError, AttributeError) as e:
         print(code, e)
 
+    # 목표주가 (컨센서스)
     try:
-        df_list = pd.read_html(r.text, match='외국인한도주식수')
-        df = df_list[0]
-        factor_data['외국인한도주식수'] = _to_float(df.iloc[0,1])
-        factor_data['외국인보유주식수'] = _to_float(df.iloc[1,1])
-        factor_data['외국인소진율'] = _to_float(df.iloc[2,1])
-    except ValueError as e:
+        consensus = _stock_naver_json(f'/api/stockSecurity/items/v2/domestic/{code}/consensus')
+        factor_data['목표주가'] = _num(consensus.get('targetPriceMean'))
+    except (requests.RequestException, ValueError) as e:
         print(code, e)
 
+    # 동일업종 등락률
     try:
-        df_list = pd.read_html(r.text, match='목표주가')
-        df = df_list[0]
-        factor_data['목표주가'] = _to_float(df.iloc[0,1], half=1)
-        factor_data['최고52주'] = _to_float(df.iloc[1,1], half=0)
-        factor_data['최저52주'] = _to_float(df.iloc[1,1], half=1)
-    except ValueError as e:
+        industry_code = _stock_naver_json(f'/api/stockSecurity/items/v2/domestic/{code}/profile').get('industryCode')
+        if industry_code:
+            for sector in _stock_naver_items('/api/stockSecurity/rankings/v2/domestic/industries'):
+                if sector.get('code') == industry_code:
+                    factor_data['동일업종_등락률'] = _num(sector.get('changeRate'))
+                    break
+    except (requests.RequestException, ValueError) as e:
         print(code, e)
 
-    try:
-        df_list = pd.read_html(r.text, match='추정PER')
-        df = df_list[0]
-        factor_data['PER'] = _to_float(df.iloc[0,1], half=0)
-        factor_data['EPS'] = _to_float(df.iloc[0,1], half=1)
-        factor_data['추정PER'] = _to_float(df.iloc[1,1], half=0)
-        factor_data['추정EPS'] = _to_float(df.iloc[1,1], half=1)
-        factor_data['PBR'] = _to_float(df.iloc[2,1], half=0)
-        factor_data['BPS'] = _to_float(df.iloc[2,1], half=1)
-        factor_data['배당수익률'] = _to_float(df.iloc[3,1])
-    except ValueError as e:
-        print(code, e)
-
-    try:
-        df_list = pd.read_html(r.text, match='동일업종 PER')
-        df = df_list[0]
-        factor_data['동일업종_PER'] = _to_float(df.iloc[0,1])
-        factor_data['동일업종_등락률'] = _to_float(df.iloc[1,1])
-    except ValueError as e:
-        print(code, e)
-
-    # 기업현황
+    # 회사개요, PBR·BPS, 추정PER·추정EPS, 업종PER, 자사주 (wisereport 기업현황)
     try:
         url = f'https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd={code}'
-        dfs = pd.read_html(io.StringIO(requests.get(url, headers=_WISEREPORT_HEADERS).text))
+        html = requests.get(url, headers=_WISEREPORT_HEADERS).text
+        soup = BeautifulSoup(html, 'lxml')
 
-        # 기업현황 / 시세및 주주현황
-        df = dfs[4].set_index('주요주주')
-        자사주_주식수, 자사주_보유지분 = 0, 0
-        if '자사주' in df.index:
-            자사주_주식수 = df.loc['자사주']['보유주식수(보통)']
-            자사주_보유지분 = df.loc['자사주']['보유지분(%)']
+        comment = soup.select_one('.cmp_comment')
+        if comment:
+            factor_data['회사개요'] = comment.get_text(' ', strip=True)
 
-        factor_data['자사주_주식수'] = 자사주_주식수
-        factor_data['자사주_보유지분'] = 자사주_보유지분
-    except ValueError as e:
+        # 'EPS 31,809 BPS 92,903 PER 5.83 업종PER 4.84 PBR 2.00 현금배당수익률 0.90% 12월 결산'
+        summary = ' '.join(td.get_text(' ', strip=True) for td in soup.select('td.cmp-table-cell'))
+        for label, key in [('BPS', 'BPS'), ('PBR', 'PBR'), ('업종PER', '동일업종_PER')]:
+            m = re.search(r'(?<![가-힣A-Za-z])' + label + r'\s+(-?[\d,.]+)', summary)
+            if m:
+                factor_data[key] = _num(m.group(1))
+
+        dfs = pd.read_html(io.StringIO(html))
+        for df in dfs:
+            # 주요지표 표: 마지막 (E) 컬럼이 컨센서스 추정치
+            if len(df.columns) and df.columns[0] == '주요지표' and str(df.columns[-1]).endswith('(E)'):
+                est = df.set_index('주요지표').iloc[:, -1]
+                factor_data['추정PER'] = _num(est.get('PER'))
+                factor_data['추정EPS'] = _num(est.get('EPS'))
+            if '주요주주' in df.columns:
+                df = df.set_index('주요주주')
+                자사주_주식수, 자사주_보유지분 = 0, 0
+                if '자사주' in df.index:
+                    자사주_주식수 = _num(df.loc['자사주', '보유주식수(보통)'])
+                    자사주_보유지분 = _num(df.loc['자사주', '보유지분(%)'])
+                factor_data['자사주_주식수'] = 자사주_주식수
+                factor_data['자사주_보유지분'] = 자사주_보유지분
+    except (requests.RequestException, ValueError) as e:
         print(code, e)
 
     return factor_data
