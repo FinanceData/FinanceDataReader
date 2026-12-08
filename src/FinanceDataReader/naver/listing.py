@@ -88,8 +88,8 @@ class NaverStockListing:
                     '_industryGroupKor':'Industry',
         }
         merged = merged[ren_cols.keys()]
-        merged.rename(columns=ren_cols, inplace=True)
-        merged.reset_index(drop=True, inplace=True)
+        merged = merged.rename(columns=ren_cols)
+        merged = merged.reset_index(drop=True)
         merged.attrs = {'exchange':'KRX', 'source':'NAVER', 'data':'LISTINGS'}
         return merged
 
@@ -171,7 +171,7 @@ class NaverEtfListing:
                     'stockNameEng':'Name', 
         }
         merged = merged[ren_cols.keys()]
-        merged.rename(columns=ren_cols, inplace=True)
-        merged.reset_index(drop=True, inplace=True)
+        merged = merged.rename(columns=ren_cols)
+        merged = merged.reset_index(drop=True)
         merged.attrs = {'exchange':'KRX', 'source':'NAVER', 'data':'LISTINGS'}
         return merged

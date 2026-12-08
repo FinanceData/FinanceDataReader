@@ -391,6 +391,6 @@ class KrxAdministrative:
         df = pd.read_html(io.StringIO(r.text), header=0, encoding='euc-kr')[0]
         df['지정일'] = pd.to_datetime(df['지정일'])
         col_map = {'종목코드':'Symbol', '종목명':'Name', '지정일':'DesignationDate', '지정사유':'Reason'}
-        df.rename(columns=col_map, inplace=True)    
+        df = df.rename(columns=col_map)
         df.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'LISTINGS'}
         return df[['Symbol', 'Name', 'DesignationDate', 'Reason']]    

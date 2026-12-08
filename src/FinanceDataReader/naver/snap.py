@@ -351,12 +351,12 @@ def finstate_detail(code, rpt='0', freq='0', gubun='MAIN'):
     data_n_list = ['DATA' + str(i) for i in range(1,7)]
     yymm_cols = zip(data_n_list, date_str_list)
     cols_map = dict(yymm_cols)
-    df.rename(columns=cols_map, inplace=True)
+    df = df.rename(columns=cols_map)
     if not len(df):
         print(f'no data found {code}')
         return df
     df['ACC_NM'] = df['ACC_NM'].str.strip().replace(r'[\.*\[\]]', '', regex=True)
-    df.set_index(['ACCODE', 'ACC_NM'], inplace=True)
+    df = df.set_index(['ACCODE', 'ACC_NM'])
     df = df.iloc[:, 5:11] # 날짜 컬럼만 추출
     df = df.T # Transpose (컬럼, 인덱스 바꾸기)
     df.index = pd.to_datetime(df.index)
@@ -385,7 +385,7 @@ def finstate_summary(code, fin_type='0', freq='Y'):
     df_list = pd.read_html(io.StringIO(r.text), encoding='euc-kr')
     df = df_list[1]
     df.columns = [col[1] for col in df.columns]
-    df.set_index('주요재무정보', inplace=True)
+    df = df.set_index('주요재무정보')
     df.columns = [re.sub(r'[^\.\d]', '', col) for col in df.columns]
     df.columns = [pd.to_datetime(col, format='%Y%m', errors='coerce') for col in df.columns]
     df = df.transpose()
@@ -428,10 +428,10 @@ def invest_index(code, rpt='5', frq='1', finGubun='IFRSL'):
     data_n_list = ['DATA' + str(i) for i in range(1,7)]
     yymm_cols = zip(data_n_list, date_str_list)
     cols_map = dict(yymm_cols)
-    df.rename(columns=cols_map, inplace=True)
+    df = df.rename(columns=cols_map)
     df['ACC_NM'] = df['ACC_NM'].str.strip().replace(r'[\.*\[\]]', '', regex=True)
     df = df.drop_duplicates(['ACCODE', 'ACC_NM'], keep='last')
-    df.set_index(['ACCODE', 'ACC_NM'], inplace=True)
+    df = df.set_index(['ACCODE', 'ACC_NM'])
     df = df.iloc[:, 5:11] # 날짜 컬럼만 추출
     df = df.T # Transpose (컬럼, 인덱스 바꾸기)
     df = df.dropna(how='all')

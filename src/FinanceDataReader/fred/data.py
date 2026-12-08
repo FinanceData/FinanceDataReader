@@ -40,20 +40,20 @@ class FredReader:
                     if not zfn.endswith('.csv'):
                         continue
                     df = pd.read_csv(zf.open(zfn), parse_dates=['observation_date'], na_values='.')
-                    df.set_index('observation_date', inplace=True)
-                    df.index.rename('DATE', inplace=True)
-                    df.replace('.', '', inplace=True)
+                    df = df.set_index('observation_date')
+                    df.index = df.index.rename('DATE')
+                    df = df.replace('.', '')
                     df_list.append(df)
             merged = pd.concat(df_list, axis=1)
-            merged.ffill(inplace=True)
+            merged = merged.ffill()
             return merged
 
         elif fname.endswith('.csv'):
             df = pd.read_csv(url, parse_dates=['observation_date'], na_values='.')
-            df.set_index('observation_date', inplace=True)
-            df.index.rename('DATE', inplace=True)
-            df.replace('.', '', inplace=True)
-            df.ffill(inplace=True)
+            df = df.set_index('observation_date')
+            df.index = df.index.rename('DATE')
+            df = df.replace('.', '')
+            df = df.ffill()
             return df
         
         
