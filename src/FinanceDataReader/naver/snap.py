@@ -50,15 +50,11 @@ _MARCAP_COLUMNS = [
     ('유보율', (None, 'reserveRatio'), 100),
 ]
 
-def marcap(market='KRX', verbose=1):
+def _stock_ranking(listing_type, market='KRX', verbose=0):
     '''
-    시가총액순 종목 데이터를 반환합니다.
-    * market: 'KOSPI'=코스피, 'KOSDAQ'=코스닥, 'KRX'=코스피+코스닥
-    * verbose: 1=진행상태를 표시합니다
-
-    단위: 거래대금=백만원, 상장주식수=천주, 시가총액·자산총계·부채총계·매출액·영업이익·당기순이익=억원
-    등락률·ROE·ROA·유보율은 비율(1%=0.01), 전일비는 하락이면 음수입니다.
-    액면가는 새 네이버증권에서 제공하지 않아 값이 비어 있습니다.
+    새 네이버증권 순위 API(listingType) 로 KOSPI·KOSDAQ 종목 전체를 순위대로 읽어 기존 컬럼의 데이터프레임으로 반환합니다
+    * listing_type: 'marketCapDesc'=시가총액순, 'changeRateDescUpAll'=상승률순(상승 종목만) 등
+    * market: 'KOSPI', 'KOSDAQ', 'KRX'=코스피+코스닥
     '''
     market = market.strip().upper()
     if market not in ('KOSPI', 'KOSDAQ', 'KRX'):
@@ -66,7 +62,7 @@ def marcap(market='KRX', verbose=1):
 
     url = 'https://stock.naver.com/api/domestic/market/stock/ranking'
     headers = {'User-Agent':'Mozilla/5.0 AppleWebKit/537.36 Edg/122.0.0.0'}
-    params = {'exchangeType': 'krx', 'listingType': 'marketCapDesc', 'size': 100}
+    params = {'exchangeType': 'krx', 'listingType': listing_type, 'size': 100}
     if market != 'KRX':
         params['marketType'] = market
 
@@ -102,9 +98,24 @@ def marcap(market='KRX', verbose=1):
     columns = ['N', '종목코드', '종목명'] + [col for col, _, _ in _MARCAP_COLUMNS]
     df = pd.DataFrame(rows, columns=columns[1:])
     df['액면가'] = pd.to_numeric(df['액면가'])
-    df = df.sort_values('시가총액', ascending=False, kind='stable').reset_index(drop=True)
     df.insert(0, 'N', range(1, len(df) + 1))
     return df[columns]
+
+
+def marcap(market='KRX', verbose=1):
+    '''
+    시가총액순 종목 데이터를 반환합니다.
+    * market: 'KOSPI'=코스피, 'KOSDAQ'=코스닥, 'KRX'=코스피+코스닥
+    * verbose: 1=진행상태를 표시합니다
+
+    단위: 거래대금=백만원, 상장주식수=천주, 시가총액·자산총계·부채총계·매출액·영업이익·당기순이익=억원
+    등락률·ROE·ROA·유보율은 비율(1%=0.01), 전일비는 하락이면 음수입니다.
+    액면가는 새 네이버증권에서 제공하지 않아 값이 비어 있습니다.
+    '''
+    df = _stock_ranking('marketCapDesc', market, verbose)
+    df = df.sort_values('시가총액', ascending=False, kind='stable').reset_index(drop=True)
+    df['N'] = range(1, len(df) + 1)
+    return df
 
 
 def _num(x):
@@ -521,65 +532,17 @@ def sector_stock_list(verbose=False):
     sector_stocks = pd.DataFrame(row_list, columns=['종목코드', '종목명', '시장', '업종명', '업종코드', '종류'])
     return sector_stocks
 
-def __up(sosok=0):
-    url = f'https://finance.naver.com/sise/sise_rise.naver?sosok={sosok}'
+def up(market='KRX'):
+    '''
+    상승 종목을 상승률순으로 반환합니다.
+    * market: 'KOSPI'=코스피, 'KOSDAQ'=코스닥, 'KRX'=코스피+코스닥(기본값)
 
-    # 거래량, 거래대금(백만), 매수호가, 시가총액(억), 영업이익(억), PER(배): cookies = {'field_list': '2|06108810'}
-    # 시가, 매도호가, 자산총계(억), 영업이익증가율, ROE(%): cookies = {'field_list': '2|01882048'}
-    # 고가, 매수총잔량, 외국인비율, 부채총계(억), 당기순이익(억), ROA(%): cookies = {'field_list': '12|00441424'}
-    # 저가, 매도총잔량, 상장주식수(천주), 매출액(억), 주당순이익(원), PBR(배): cookies = {'field_list': '12|00234202'}
-    # 매출액증가율, 보통주배당금(원), 유보율(%): cookies = {'field_list': '12|00000181'}
-
-    field_list = [
-        # field_list, columns
-        ('2|06108810', ['N', '종목명', '현재가', '전일비', '등락률', '거래량', '거래대금', '매수호가', '시가총액', '영업이익', 'PER']),
-        ('2|01882048', ['시가', '매도호가', '전일거래량', '자산총계', '영업이익증가율', 'ROE']),
-        ('2|00441424', ['고가', '매수총잔량', '외국인비율', '부채총계', '당기순이익', 'ROA']),
-        ('2|00234202', ['저가', '매도총잔량', '상장주식수', '매출액', '주당순이익', 'PBR']),
-        ('2|00000181', ['매출액증가율', '보통주배당금', '유보율']),
-    ]
-
-    up = pd.DataFrame()
-    up['시장'] = sosok
-
-    for field in field_list:
-        f, cols = field
-        cookies = {'field_list': f}
-        html = requests.get(url, cookies=cookies).text
-        df = pd.read_html(html)[1]
-        if len(df) == 0:
-            break
-        up[field[1]] = df[field[1]]
-
-    if len(up) == 0:
-        return up
-    soup = BeautifulSoup(html, 'lxml')
-    table = soup.find_all('table')[1]
-    trs = table.find_all('tr')
-
-    codes = []
-    for tr in trs[1:]:
-        tds = tr.find_all('td')
-        code = tds[1].a['href'].split('=')[1] if len(tds) >= 2 else None
-        codes.append(code)
-
-    up.insert(1, '종목코드', codes)
-    up.dropna(how='all', inplace=True)
-    up.reset_index(drop=True, inplace=True)
-    up['등락률'] = up['등락률'].astype(str).str.replace('%', '').replace(',', '').astype(float) / 100.0
-    up['ROE'] = up['ROE'] / 100.0
-    up['ROA'] = up['ROA'] / 100.0
-    up['유보율'] = up['유보율'] / 100.0
-
-    up = up[['N', '종목코드', '종목명', '현재가', '전일비', '등락률',
-        '거래량', '시가', '고가', '저가', '매수호가', '매도호가', '매수총잔량', '매도총잔량',
-        '거래대금', '전일거래량', '외국인비율', '상장주식수', '시가총액', '자산총계', '부채총계',
-        '매출액', '매출액증가율', '영업이익', '영업이익증가율', '당기순이익', '주당순이익', '보통주배당금',
-        'PER', 'ROE', 'ROA', 'PBR', '유보율']]
-    return up
-
-def up():
-    return pd.concat([__up(0), __up(1)]).sort_values('등락률', ascending=False)
+    컬럼과 단위는 marcap() 과 같습니다 (액면가 제외).
+    '''
+    df = _stock_ranking('changeRateDescUpAll', market)
+    df = df.sort_values('등락률', ascending=False, kind='stable').reset_index(drop=True)
+    df['N'] = range(1, len(df) + 1)
+    return df.drop(columns='액면가')
 
 
 def free_float_rate(code):
