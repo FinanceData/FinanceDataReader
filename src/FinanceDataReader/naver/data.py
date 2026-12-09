@@ -4,17 +4,54 @@ import pandas as pd
 from io import StringIO
 from FinanceDataReader._utils import (_convert_letter_to_num, _validate_dates)
 
-def _naver_data_reader(symbol, start, end):
+_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'}
+
+# 종목/ETF 일별 시세 (기간 지정, 상장일부터 전체 제공)
+_CHART_URL = 'https://api.stock.naver.com/chart/domestic/item/{}/day'
+_CHART_COLUMNS = {
+    'localDate': 'Date', 'openPrice': 'Open', 'highPrice': 'High', 'lowPrice': 'Low',
+    'closePrice': 'Close', 'accumulatedTradingVolume': 'Volume',
+}
+# 종목코드 ('005930', '0001A0'). 'KOSPI', 'KPI200' 같은 지수 심볼은 해당하지 않는다
+_STOCK_CODE_RE = re.compile(r'^\d[0-9A-Z]{5}$')
+
+def _naver_chart_rows(symbol, start, end):
+    # 시작일의 Change 를 전일 종가로 계산할 수 있게 30일 앞에서부터 받는다
+    params = {
+        'startDateTime': (pd.Timestamp(start) - pd.Timedelta(days=30)).strftime('%Y%m%d0000'),
+        'endDateTime': pd.Timestamp(end).strftime('%Y%m%d0000'),
+    }
+    r = requests.get(_CHART_URL.format(symbol), params=params, headers=_HEADERS)
+    r.raise_for_status()
+    items = r.json()
+    if not items:
+        return pd.DataFrame()
+    df = pd.DataFrame(items)[list(_CHART_COLUMNS)].rename(columns=_CHART_COLUMNS)
+    df[['Open', 'High', 'Low', 'Close', 'Volume']] = df[['Open', 'High', 'Low', 'Close', 'Volume']].astype('int64')
+    return df
+
+def _naver_fchart_rows(symbol):
+    # 지수 등 종목코드가 아닌 심볼. 최근 3,000 거래일까지만 제공된다
     url = 'https://fchart.stock.naver.com/sise.nhn?timeframe=day&count=6000&requestType=0&symbol='
     r = requests.get(url + symbol)
 
     data_list = re.findall(r'<item data=\"(.*?)\" />', r.text, re.DOTALL)
     if len(data_list) == 0:
-        print(f'"{symbol}" invalid symbol or has no data')
         return pd.DataFrame()
     data = '\n'.join(data_list)
     df = pd.read_csv(StringIO(data), delimiter='|', header=None, dtype={0:str})
     df.columns  = ['Date', 'Open', 'High', 'Low', 'Close', 'Volume']
+    return df
+
+def _naver_data_reader(symbol, start, end):
+    if _STOCK_CODE_RE.match(symbol):
+        df = _naver_chart_rows(symbol, start, end)
+    else:
+        df = _naver_fchart_rows(symbol)
+    if len(df) == 0:
+        print(f'"{symbol}" invalid symbol or has no data')
+        columns = ['Open', 'High', 'Low', 'Close', 'Volume', 'Change']
+        return pd.DataFrame(columns=columns, index=pd.DatetimeIndex([], name='Date'))
     df['Date'] = pd.to_datetime(df['Date'], format='%Y%m%d')
     df = df.set_index('Date')
     df = df.sort_index()
@@ -51,7 +88,6 @@ class NaverDailyReader:
 BOND_SYMBOL_RE = re.compile(r'^[A-Z]{2}\d{1,2}[MY]T=RR$')
 _MARKETINDEX_URL = 'https://api.stock.naver.com/marketindex/{}/{}/prices'
 _BOND_PAGE_SIZE = 60 # API 최대값
-_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'}
 
 def is_bond_symbol(codes):
     '''
