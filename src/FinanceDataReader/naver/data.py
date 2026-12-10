@@ -12,6 +12,9 @@ _CHART_COLUMNS = {
     'localDate': 'Date', 'openPrice': 'Open', 'highPrice': 'High', 'lowPrice': 'Low',
     'closePrice': 'Close', 'accumulatedTradingVolume': 'Volume',
 }
+# 네이버 일봉은 1990-03-02 부터 수정주가다. 그 이전(1990-01-03 ~ 1990-02-28)은
+# 여러 종목에서 수정되지 않은 가격이라(삼성전자 43,500 -> 423) 버린다
+_ADJUSTED_SINCE = '19900301'
 # 종목코드 ('005930', '0001A0'). 'KOSPI', 'KPI200' 같은 지수 심볼은 해당하지 않는다
 _STOCK_CODE_RE = re.compile(r'^\d[0-9A-Z]{5}$')
 
@@ -27,6 +30,9 @@ def _naver_chart_rows(symbol, start, end):
     if not items:
         return pd.DataFrame()
     df = pd.DataFrame(items)[list(_CHART_COLUMNS)].rename(columns=_CHART_COLUMNS)
+    df = df[df['Date'].astype(str) >= _ADJUSTED_SINCE].copy()
+    if df.empty:
+        return pd.DataFrame()
     df[['Open', 'High', 'Low', 'Close', 'Volume']] = df[['Open', 'High', 'Low', 'Close', 'Volume']].astype('int64')
     return df
 
