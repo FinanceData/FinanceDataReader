@@ -117,7 +117,7 @@ df = fdr.DataReader('FTSE') # 영국 FTSE100 (FTSE 100 - Financial Times Stock E
 df = fdr.DataReader('FCHI') # 프랑스 FCHI 지수 (CAC 40 - CAC quarante)
 df = fdr.DataReader('GDAXI') # 독일 닥스지수  (DAX30 - germany-30)
 
-# KRX stock price 국내 시장 개별종목 (네이버, 최근 3,000 거래일)
+# KRX stock price 국내 시장 개별종목 (네이버, 1990년 이후 전체)
 df = fdr.DataReader('005930') # 삼성전자
 df = fdr.DataReader('000660') # SK하이닉스
 df = fdr.DataReader('068270') # 셀트리온
@@ -259,13 +259,13 @@ fs = fdr.SnapDataReader('NAVER/FINSTATE-3Q/005930') # 분기 K-GAAP 개별
 fs = fdr.SnapDataReader('NAVER/FINSTATE-4Q/005930') # 분기 K-GAAP 연결
 
 ## 데이터 소스 지정
-# 지정하지 않은 경우 (네이버, 최근 3,000 거래일)
+# 지정하지 않은 경우 (네이버, 1990년 이후 전체)
 fdr.DataReader('000100') # (기간 지정 하지 않은 경우)
 fdr.DataReader('000100', '2023') # 2023년 ~ 현재까지 가격 데이터
 fdr.DataReader('000100', '2023', '2024') # 2023년 데이터
 
-# NAVER (최근 3,000 거래일)
-fdr.DataReader('NAVER:000100') # 최근 3,000 거래일
+# NAVER (1990년 이후 전체)
+fdr.DataReader('NAVER:000100') # 1990년 이후 전체
 fdr.DataReader('NAVER:000100', '2023') # 2023년 ~ 현재까지 가격 데이터
 fdr.DataReader('NAVER:000100', '2023', '2024') # 2023년 데이터
 
@@ -284,7 +284,7 @@ fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023년 데이터
   * `KRX:005930`, `KRX-DETAIL:005930` 개별종목 가격: 기본 소스(`005930`)나 `YAHOO:005930.KS`를 사용하세요.
   * `KRX-DELISTING:036360` 상장폐지 종목 가격
   * 위 세 지수 외의 `KRX-INDEX:` 지수 가격과 코스피 외의 지수 구성종목
-* 국내 종목 가격의 기본 소스(네이버)는 최근 3,000 거래일까지만 제공합니다. 그보다 오래된 데이터는 `YAHOO:005930.KS`(코스닥 종목은 `.KQ`)처럼 야후 파이낸스를 지정하세요.
+* 국내 종목 가격의 기본 소스(네이버)는 1990년 이후(그 뒤에 상장한 종목은 상장일부터) 전체 기간을 제공합니다. `NAVER:KOSPI` 같은 네이버 지수 심볼은 최근 3,000 거래일까지만 제공합니다.
 
 ## Using FinanceDataReader
 * [Users-Guide](https://github.com/FinanceData/FinanceDataReader/wiki/Users-Guide)

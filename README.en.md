@@ -117,7 +117,7 @@ df = fdr.DataReader('FTSE') # FTSE 100
 df = fdr.DataReader('FCHI') # CAC 40
 df = fdr.DataReader('GDAXI') # DAX
 
-# Korean stock prices (Naver, the latest 3,000 trading days)
+# Korean stock prices (Naver, full history since 1990)
 df = fdr.DataReader('005930') # Samsung Electronics
 df = fdr.DataReader('000660') # SK hynix
 df = fdr.DataReader('068270') # Celltrion
@@ -259,13 +259,13 @@ fs = fdr.SnapDataReader('NAVER/FINSTATE-3Q/005930') # quarterly, K-GAAP separate
 fs = fdr.SnapDataReader('NAVER/FINSTATE-4Q/005930') # quarterly, K-GAAP consolidated
 
 ## Choosing a data source
-# Default (Naver, the latest 3,000 trading days)
+# Default (Naver, full history since 1990)
 fdr.DataReader('000100') # no dates given
 fdr.DataReader('000100', '2023') # 2023 to today
 fdr.DataReader('000100', '2023', '2024') # 2023
 
-# NAVER (the latest 3,000 trading days)
-fdr.DataReader('NAVER:000100') # the latest 3,000 trading days
+# NAVER (full history since 1990)
+fdr.DataReader('NAVER:000100') # full history since 1990
 fdr.DataReader('NAVER:000100', '2023') # 2023 to today
 fdr.DataReader('NAVER:000100', '2023', '2024') # 2023
 
@@ -284,7 +284,7 @@ fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023
   * `KRX:005930` and `KRX-DETAIL:005930` stock prices: use the default source (`005930`) or `YAHOO:005930.KS`.
   * `KRX-DELISTING:036360` prices of delisted stocks
   * `KRX-INDEX:` prices of other indices, and constituents of indices other than KOSPI
-* The default source for Korean stock prices (Naver) covers only the latest 3,000 trading days. For older data, use Yahoo Finance, as in `YAHOO:005930.KS` (`.KQ` for KOSDAQ stocks).
+* The default source for Korean stock prices (Naver) covers the full history since 1990 (or since the listing date for stocks listed later). Naver index symbols such as `NAVER:KOSPI` cover only the latest 3,000 trading days.
 
 ## Using FinanceDataReader
 * [Users-Guide](https://github.com/FinanceData/FinanceDataReader/wiki/Users-Guide)
