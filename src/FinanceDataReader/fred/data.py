@@ -49,7 +49,7 @@ class FredReader:
             return merged
 
         elif fname.endswith('.csv'):
-            df = pd.read_csv(url, parse_dates=['observation_date'], na_values='.')
+            df = pd.read_csv(BytesIO(r.content), parse_dates=['observation_date'], na_values='.')
             df = df.set_index('observation_date')
             df.index = df.index.rename('DATE')
             df = df.replace('.', '')
