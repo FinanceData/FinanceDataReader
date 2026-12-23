@@ -171,7 +171,7 @@ df = fdr.DataReader('CNY/KRW') # 위엔화 원화
 df = fdr.DataReader('EUR/CNY') # 유로화 위엔화
 
 # 암호화폐 가격 데이터 (원화, 달러)
-# (지원 심볼: ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE'])
+# (지원 심볼: ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE', 'XNO'])
 df = fdr.DataReader('BTC/KRW') # 비트코인/원화
 df = fdr.DataReader('ETH/KRW') # 이더리움/원화
 df = fdr.DataReader('BTC/USD') # 비트코인/달러
