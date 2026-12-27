@@ -1,12 +1,8 @@
 import io
-import time
 from datetime import datetime, timedelta
-import requests
-import numpy as np
 import pandas as pd
-import json
-import ssl
 import warnings
+from FinanceDataReader.krx._http import krx_json, krx_last_trading_date, krx_request
 
 # 이전 버전의 컬럼 이름(오타) -> 현재 컬럼 이름
 _LEGACY_COLUMNS = {'ChagesRatio': 'ChangesRatio'}
@@ -45,16 +41,6 @@ class _KrxListingFrame(pd.DataFrame):
         return super().__getattr__(name)
 
 
-def _read_cache_csv(url, **kwargs):
-    '''
-    fdr_krx_data_cache 의 CSV를 읽습니다.
-    캐시 CSV에 저장된 이름 없는 인덱스 컬럼('Unnamed: 0')은 버립니다.
-    '''
-    df = pd.read_csv(url, **kwargs)
-    unnamed = [c for c in df.columns if str(c).startswith('Unnamed:')]
-    return df.drop(columns=unnamed)
-
-
 def _with_legacy_change_ratio(df):
     '''
     등락률 컬럼은 'ChangesRatio' 입니다.
@@ -62,88 +48,41 @@ def _with_legacy_change_ratio(df):
     '''
     return _KrxListingFrame(df)
 
-class KrxMarcapListingCache:
-    def __init__(self, market):
-        self.market = market
-        self.headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            'Referer': 'https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd'
-            }
-        
-    def read(self):
-        url = 'http://data.krx.co.kr/comm/bldAttendant/executeForResourceBundle.cmd?baseName=krx.mdc.i18n.component&key=B128.bld'
-        try:
-            r = requests.get(url, headers=self.headers)
-            j = json.loads(r.text)
-        except:
-            print(r.text)
-            raise ValueError(f"Failed to load data from {url}")
-        j = json.loads(requests.get(url, headers=self.headers).text)
-        date_str = j['result']['output'][0]['max_work_dt']
-        from datetime import datetime
-        formatted_date = datetime.strptime(date_str, '%Y%m%d').strftime('%Y-%m-%d')
-        
-        # https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/krx/2026-03-11.csv
-        # 해당 날짜의 데이터를 가져옴
-        url = f'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/krx/{formatted_date}.csv'
-        df = _read_cache_csv(url, dtype={'Code': str, 'Dept': str, 'ChangeCode': str, 'MarketId': str})
-        if 'ChangesRatio' not in df.columns:
-            df = df.rename(columns={'ChagesRatio': 'ChangesRatio'})
-        df = _with_legacy_change_ratio(df)
-
-        mkt_map = {'KRX-MARCAP':'ALL', 'KRX':'ALL', 'KOSPI':'STK', 'KOSDAQ':'KSQ', 'KONEX':'KNX'}
-        if self.market not in mkt_map:
-            raise ValueError(f"market shoud be one of {list(mkt_map.keys())}")
-        
-        mkt = mkt_map[self.market]
-        if mkt != 'ALL':
-            df = df[df['MarketId'] == mkt]
-            df = df.reset_index(drop=True)
-
-        df.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'LISTINGS'}
-        return df
+def _krx_all_stocks(market_id='ALL'):
+    '''
+    [12001] 전종목 시세 (가장 최근 거래일)
+    * market_id: 'ALL'=전체, 'STK'=KOSPI, 'KSQ'=KOSDAQ, 'KNX'=KONEX
+    '''
+    data = {
+        'bld': 'dbms/MDC/STAT/standard/MDCSTAT01501',
+        'mktId': market_id,
+        'trdDd': krx_last_trading_date().strftime('%Y%m%d'),
+        'share': '1',
+        'money': '1',
+        'csvxls_isNo': 'false',
+    }
+    df = pd.DataFrame(krx_json(data)['OutBlock_1'])
+    if len(df) == 0:
+        raise ValueError(f"KRX returned no stocks for {data['trdDd']}")
+    return df
 
 
 class KrxMarcapListing:
     def __init__(self, market):
         self.market = market
-        self.headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            'Referer': 'https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd'
-            }
-        
+
     def read(self):
-        url = 'http://data.krx.co.kr/comm/bldAttendant/executeForResourceBundle.cmd?baseName=krx.mdc.i18n.component&key=B128.bld'
-        try:
-            r = requests.get(url, headers=self.headers)
-            j = json.loads(r.text)
-        except:
-            print(r.text)
-            raise ValueError(f"Failed to load data from {url}")
-        j = json.loads(requests.get(url, headers=self.headers).text)
-        date_str = j['result']['output'][0]['max_work_dt']
-        
         mkt_map = {'KRX-MARCAP':'ALL', 'KRX':'ALL', 'KOSPI':'STK', 'KOSDAQ':'KSQ', 'KONEX':'KNX'}
         if self.market not in mkt_map:
             raise ValueError(f"market shoud be one of {list(mkt_map.keys())}")
-        
-        url = 'https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd'
-        data = {
-            'bld': 'dbms/MDC/STAT/standard/MDCSTAT01501',
-            'mktId': mkt_map[self.market], # 'ALL'=전체, 'STK'=KOSPI, 'KSQ'=KOSDAQ, 'KNX'=KONEX
-            'trdDd': date_str,
-            'share': '1',
-            'money': '1',
-            'csvxls_isNo': 'false',
-        }
-        html_text = requests.post(url, headers=self.headers, data=data).text
-        j = json.loads(html_text)
-        df = pd.DataFrame(j['OutBlock_1'])
-        df = df.replace(r',', '', regex=True)
-        numeric_cols = ['CMPPREVDD_PRC', 'FLUC_RT', 'TDD_OPNPRC', 'TDD_HGPRC', 'TDD_LWPRC', 
-                        'ACC_TRDVOL', 'ACC_TRDVAL', 'MKTCAP', 'LIST_SHRS'] 
-        df[numeric_cols] = df[numeric_cols].apply(pd.to_numeric, errors='coerce')
-        
+
+        df = _krx_all_stocks(mkt_map[self.market])
+        numeric_cols = ['TDD_CLSPRC', 'CMPPREVDD_PRC', 'FLUC_RT', 'TDD_OPNPRC', 'TDD_HGPRC', 'TDD_LWPRC',
+                        'ACC_TRDVOL', 'ACC_TRDVAL', 'MKTCAP', 'LIST_SHRS']
+        for col in numeric_cols:
+            df[col] = pd.to_numeric(df[col].str.replace(',', ''), errors='coerce')
+        df['SECT_TP_NM'] = df['SECT_TP_NM'].mask(df['SECT_TP_NM'] == '')
+
         df = df.sort_values('MKTCAP', ascending=False)
         cols_map = {'ISU_SRT_CD':'Code', 'ISU_ABBRV':'Name', 
                     'TDD_CLSPRC':'Close', 'SECT_TP_NM': 'Dept', 'FLUC_TP_CD':'ChangeCode', 
@@ -157,98 +96,47 @@ class KrxMarcapListing:
         return df
 
 
-class KrxStockListingCache: # descriptive information
-    def __init__(self, market):
-        self.market = market
-        self.headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            'Referer': 'https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd'
-            }
+def _kind_corp_list():
+    '''
+    KIND 상장법인목록 (업종, 주요제품, 상장일, 대표자 등)
+    '''
+    url = 'https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13'
+    r = krx_request('GET', url)
+    r.raise_for_status()
+    df = pd.read_html(io.StringIO(r.text), header=0, converters={'종목코드': str})[0]
+    df = df.rename(columns={
+        '종목코드':'Code', '업종':'Industry', '주요제품':'Products', '상장일':'ListingDate',
+        '결산월':'SettleMonth', '대표자명':'Representative', '홈페이지':'HomePage', '지역':'Region',
+    })
+    df['Code'] = df['Code'].str.zfill(6)
+    df['ListingDate'] = pd.to_datetime(df['ListingDate'], errors='coerce')
+    return df[['Code', 'Industry', 'Products', 'ListingDate', 'SettleMonth', 'Representative', 'HomePage', 'Region']]
 
-    def read(self):
-        url = 'http://data.krx.co.kr/comm/bldAttendant/executeForResourceBundle.cmd?baseName=krx.mdc.i18n.component&key=B128.bld'
-        try:
-            r = requests.get(url, headers=self.headers)
-            j = json.loads(r.text)
-        except:
-            print(r.text)
-            raise ValueError(f"Failed to load data from {url}")
-        date_str = j['result']['output'][0]['max_work_dt']
-        formatted_date = datetime.strptime(date_str, '%Y%m%d').strftime('%Y-%m-%d')
 
-        # 'KRX-DESC', 'KOSPI-DESC', 'KOSDAQ-DESC', 'KONEX-DESC'
-        mkt_list = ['KRX-DESC', 'KOSPI-DESC', 'KOSDAQ-DESC', 'KONEX-DESC']
-        if self.market not in mkt_list:
-            raise ValueError(f"market shoud be one of {mkt_list}")
-
-        csv_url = f'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/desc/{formatted_date}.csv'
-        df = _read_cache_csv(csv_url, dtype={'Code': str})
-        df['ListingDate'] = pd.to_datetime(df['ListingDate'], errors='coerce')
-
-        if self.market in ['KOSPI-DESC', 'KOSDAQ-DESC', 'KONEX-DESC']:
-            df = df[df['Market'] == self.market.replace('-DESC', '')].reset_index(drop=True)
-
-        df.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'LISTINGS'}
-        return df
-
-    
 class KrxStockListing: # descriptive information
     def __init__(self, market):
         self.market = market
-        self.headers = {
-            'User-Agent': 'Chrome/78.0.3904.87 Safari/537.36',
-            'Referer': 'https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd'
-            }
 
     def read(self):
-        # KRX 상장회사목록
-        # For MacOS, SSL CERTIFICATION VERIFICATION ERROR
-        ssl._create_default_https_context = ssl._create_unverified_context
-        
         mkt_list = ['KRX-DESC', 'KOSPI-DESC', 'KOSDAQ-DESC', 'KONEX-DESC']
         if self.market not in mkt_list:
             raise ValueError(f"market shoud be one of {mkt_list}")
-        
-        url = 'http://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13'
-        r = requests.get(url, headers=self.headers)
-        dfs = pd.read_html(io.StringIO(r.text), header=0)
-        df_listing = dfs[0]
-        cols_ren = {'회사명':'Name', '종목코드':'Code', '업종':'Sector', '주요제품':'Industry', 
-                            '상장일':'ListingDate', '결산월':'SettleMonth',  '대표자명':'Representative', 
-                            '홈페이지':'HomePage', '지역':'Region', }
-        df_listing = df_listing.rename(columns = cols_ren)
-        df_listing['Code'] = df_listing['Code'].str.zfill(6)
-        df_listing['ListingDate'] = pd.to_datetime(df_listing['ListingDate'])
 
-        # KRX 주식종목검색
-        data = {'bld': 'dbms/comm/finder/finder_stkisu',}
-        url = 'http://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd'
-        r = requests.post(url, data, headers=self.headers)
-        jo = json.loads(r.text)
-        df_finder = pd.DataFrame(jo['block1'])
-        
-        # full_code, short_code, codeName, marketCode, marketName, marketEngName, ord1, ord2
-        df_finder = df_finder.rename(columns={
-                        'full_code': 'FullCode',
-                        'short_code': 'Code',
-                        'codeName': 'Name',
-                        'marketCode': 'MarketCode',
-                        'marketName': 'MarketName',
-                        'marketEngName': 'Market',
-                        'ord1': 'Ord1',
-                        'ord2': 'Ord2',
-                    })
+        # 주식종목검색 (Code, Name, Market)
+        df = pd.DataFrame(krx_json({'bld': 'dbms/comm/finder/finder_stkisu'})['block1'])
+        df = df.rename(columns={'short_code':'Code', 'codeName':'Name', 'marketEngName':'Market'})
+        df = df[['Code', 'Name', 'Market']]
 
-        # 상장회사목록, 주식종목검색 병합
-        df_left = df_finder[['Code', 'Name', 'Market']]
-        df_right = df_listing[['Code', 'Sector', 'Industry', 'ListingDate', 'SettleMonth', 'Representative', 'HomePage', 'Region']]
+        # 전종목 시세의 소속부 (Sector)
+        df_sector = _krx_all_stocks().rename(columns={'ISU_SRT_CD':'Code', 'SECT_TP_NM':'Sector'})[['Code', 'Sector']]
+        df_sector['Sector'] = df_sector['Sector'].mask(df_sector['Sector'] == '')
 
-        merged = pd.merge(df_left, df_right, how='left', left_on='Code', right_on='Code')
-        if self.market in ['KONEX-DESC', 'KOSDAQ-DESC', 'KOSPI-DESC']:
-            merged = merged[merged['Market']==self.market.replace('-DESC','')].reset_index(drop=True)
-        merged.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'LISTINGS'}
-        merged = merged.drop_duplicates(subset='Code').reset_index(drop=True)
-        return merged
+        df = df.merge(df_sector, how='left', on='Code').merge(_kind_corp_list(), how='left', on='Code')
+        if self.market != 'KRX-DESC':
+            df = df[df['Market'] == self.market.replace('-DESC', '')]
+        df = df.drop_duplicates(subset='Code').reset_index(drop=True)
+        df.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'LISTINGS'}
+        return df
 
 def _krx_delisting_2years(from_date, to_date):
     data = {
@@ -261,20 +149,7 @@ def _krx_delisting_2years(from_date, to_date):
         'share': '1',
         'csvxls_isNo': 'true',
     }
-    _krx_headers = {
-        'User-Agent': 'Chrome/78.0.3904.87 Safari/537.36',
-        'Referer': 'https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd'
-    }
-    url = 'http://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd'
-
-    r = requests.post(url, data, headers=_krx_headers)
-    try:
-        jo = r.json()
-    except:
-        msg = r.text
-        raise ValueError(msg)
-
-    df = pd.DataFrame(jo['output'])
+    df = pd.DataFrame(krx_json(data)['output'])
     col_map = {'ISU_CD':'Symbol', 'ISU_NM':'Name', 'MKT_NM':'Market', 
                 'SECUGRP_NM':'SecuGroup', 'KIND_STKCERT_TP_NM':'Kind',
                 'LIST_DD': 'ListingDate', 'DELIST_DD':'DelistingDate', 'DELIST_RSN_DSC':'Reason', 
@@ -284,6 +159,7 @@ def _krx_delisting_2years(from_date, to_date):
 
     df = df.rename(columns=col_map)
     if len(df):
+        df = df.mask(df == '')
         df['ListingDate'] = pd.to_datetime(df['ListingDate'], format='%Y/%m/%d')
         df['DelistingDate'] = pd.to_datetime(df['DelistingDate'], format='%Y/%m/%d')
         df['ArrantEnforceDate'] = pd.to_datetime(df['ArrantEnforceDate'], format='%Y/%m/%d', errors='coerce')
@@ -307,66 +183,13 @@ def _krx_delisting(from_date, to_date):
     df = pd.concat(df_list)
     if(len(df) == 0):
         print(f'No data found for KRX Delisting')
-        return df
+        return pd.DataFrame(columns=['Symbol', 'Name', 'Market', 'SecuGroup', 'Kind', 'ListingDate', 'DelistingDate', 'Reason',
+                                     'ArrantEnforceDate', 'ArrantEndDate', 'Industry', 'ParValue', 'ListingShares', 'ToSymbol', 'ToName'])
     return df[(from_date <= df['DelistingDate']) & (df['DelistingDate'] <= to_date)]
-
-class KrxDelistingCache:
-    def __init__(self, market, start=None, end=None):
-        self.market = market
-        self.headers = {
-            'User-Agent': 'Chrome/78.0.3904.87 Safari/537.36',
-            'Referer': 'https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd'
-            }
-        
-        self.start = datetime(1960,1,1) if start==None else pd.to_datetime(start)
-        self.start = datetime(1960,1,1) if self.start < datetime(1960,1,1) else self.start
-        self.end = datetime.today() if end==None else pd.to_datetime(end)
-        
-    def read(self):
-        url = 'http://data.krx.co.kr/comm/bldAttendant/executeForResourceBundle.cmd?baseName=krx.mdc.i18n.component&key=B128.bld'
-        try:
-            r = requests.get(url, headers=self.headers, timeout=5)
-            j = json.loads(r.text)
-        except:
-            print(r.text)
-            raise ValueError(f"Failed to load data from {url}")
-        
-        date_str = j['result']['output'][0]['max_work_dt']
-        from datetime import datetime
-        formatted_date = datetime.strptime(date_str, '%Y%m%d').strftime('%Y-%m-%d')
-        
-        csv_url = f'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/delisting/{formatted_date}.csv'
-        
-        try:
-            df = _read_cache_csv(csv_url, dtype={'Symbol': str, 'ToSymbol': str})
-        except Exception as e:
-            df = pd.DataFrame()
-        
-        if len(df) > 0:
-            df['ListingDate'] = pd.to_datetime(df['ListingDate'], format='%Y-%m-%d', errors='coerce')
-            df['DelistingDate'] = pd.to_datetime(df['DelistingDate'], format='%Y-%m-%d', errors='coerce')
-            df['ArrantEnforceDate'] = pd.to_datetime(df['ArrantEnforceDate'], format='%Y-%m-%d', errors='coerce')
-            df['ArrantEndDate'] = pd.to_datetime(df['ArrantEndDate'], format='%Y-%m-%d', errors='coerce')
-            
-            non_numeric_cols = [c for c in df.columns if df[c].dtype == object and c not in ['Symbol', 'Name', 'Market', 'SecuGroup', 'Kind', 'Reason', 'Industry', 'ToSymbol', 'ToName']]
-            for col in non_numeric_cols:
-                if col in ['ParValue', 'ListingShares']:
-                    df[col] = pd.to_numeric(df[col].astype(str).str.replace(',', ''), errors='coerce')
-            
-            df = df[(self.start <= df['DelistingDate']) & (df['DelistingDate'] <= self.end)]
-            df = df.reset_index(drop=True)
-
-        df.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'LISTINGS'}
-        return df
 
 class KrxDelisting:
     def __init__(self, market, start=None, end=None):
         self.market = market
-        self.headers = {
-            'User-Agent': 'Chrome/78.0.3904.87 Safari/537.36',
-            'Referer': 'https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd'
-            }
-        
         self.start = datetime(1960,1,1) if start==None else pd.to_datetime(start)
         self.start = datetime(1960,1,1) if self.start < datetime(1960,1,1) else self.start
         self.end = datetime.today() if end==None else pd.to_datetime(end)
@@ -380,14 +203,11 @@ class KrxDelisting:
 class KrxAdministrative:
     def __init__(self, market):
         self.market = market
-        self.headers = {
-            'User-Agent': 'Chrome/78.0.3904.87 Safari/537.36',
-            'Referer': 'http://data.krx.co.kr/'
-            }
         
     def read(self):
-        url = "http://kind.krx.co.kr/investwarn/adminissue.do?method=searchAdminIssueSub&currentPageSize=5000&forward=adminissue_down"
-        r = requests.get(url,headers=self.headers)
+        url = "https://kind.krx.co.kr/investwarn/adminissue.do?method=searchAdminIssueSub&currentPageSize=5000&forward=adminissue_down"
+        r = krx_request('GET', url)
+        r.raise_for_status()
         df = pd.read_html(io.StringIO(r.text), header=0, encoding='euc-kr')[0]
         df['지정일'] = pd.to_datetime(df['지정일'])
         col_map = {'종목코드':'Symbol', '종목명':'Name', '지정일':'DesignationDate', '지정사유':'Reason'}

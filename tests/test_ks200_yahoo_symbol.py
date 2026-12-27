@@ -4,7 +4,7 @@ import FinanceDataReader as fdr
 from FinanceDataReader import data as fdr_data
 
 
-def mock_krx_cache(monkeypatch, df):
+def mock_krx_index(monkeypatch, df):
     calls = []
 
     class Reader:
@@ -17,7 +17,7 @@ def mock_krx_cache(monkeypatch, df):
     def no_yahoo(*args, **kwargs):
         raise AssertionError('^KS200 must not be read from Yahoo')
 
-    monkeypatch.setattr(fdr_data, 'KrxIndexReaderCache', Reader)
+    monkeypatch.setattr(fdr_data, 'KrxIndexReader', Reader)
     monkeypatch.setattr(fdr_data, 'YahooDailyReader', no_yahoo)
     return calls
 
@@ -28,18 +28,18 @@ def test_caret_ks200_reads_krx_ks200(monkeypatch):
          'Low': [1311.25, 1325.41], 'Volume': [169408387, 141472156]},
         index=pd.to_datetime(['2026-06-29', '2026-06-30']),
     )
-    calls = mock_krx_cache(monkeypatch, df)
+    calls = mock_krx_index(monkeypatch, df)
 
     result = fdr.DataReader('^KS200', '20260601', '20260701')
 
-    assert calls == [('ks200', '20260601', '20260701')]
+    assert calls == [('KS200', '20260601', '20260701')]
     assert {'Open', 'High', 'Low', 'Close', 'Volume', 'Adj Close'} <= set(result.columns)
     assert result['Adj Close'].tolist() == result['Close'].tolist()
     assert not result.isna().any().any()
 
 
-def test_caret_ks200_empty_cache(monkeypatch):
-    mock_krx_cache(monkeypatch, pd.DataFrame())
+def test_caret_ks200_empty_result(monkeypatch):
+    mock_krx_index(monkeypatch, pd.DataFrame())
 
     result = fdr.DataReader('^ks200', '2026-06-01', '2026-07-01')
 

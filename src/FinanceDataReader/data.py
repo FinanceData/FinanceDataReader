@@ -4,11 +4,11 @@
 from FinanceDataReader.ecos.data import (EcosDataReader, EcosKeyStatDataReader)
 from FinanceDataReader.ecos.snap import (EcosSnapReader)
 from FinanceDataReader.krx.data import (KrxDailyReader, KrxDailyDetailReader, KrxDelistingReader)
-from FinanceDataReader.krx.data import (KrxIndexReader, KrxIndexReaderCache)
-from FinanceDataReader.krx.snap import (KrxSnapReader, KrxSnapReaderCache)
-from FinanceDataReader.krx.listing import (KrxStockListing, KrxStockListingCache)
-from FinanceDataReader.krx.listing import (KrxDelisting, KrxDelistingCache)
-from FinanceDataReader.krx.listing import (KrxMarcapListing, KrxMarcapListingCache)
+from FinanceDataReader.krx.data import (KrxIndexReader, KRX_INDEX_MAP)
+from FinanceDataReader.krx.snap import (KrxSnapReader)
+from FinanceDataReader.krx.listing import (KrxStockListing)
+from FinanceDataReader.krx.listing import (KrxDelisting)
+from FinanceDataReader.krx.listing import (KrxMarcapListing)
 from FinanceDataReader.krx.listing import (KrxAdministrative)
 from FinanceDataReader.yahoo.data import (YahooDailyReader)
 from FinanceDataReader.nasdaq.listing import (NasdaqStockListing)
@@ -68,30 +68,14 @@ def DataReader(symbol:str, start=None, end=None, exchange=None, data_source=None
     ## major symbols (data source NOT specified)
     if not source: # source not specified -> stocks
         # 1) major symbols (data source NOT specified)
-        # 1-1) KRX major indices from cache
-        krx_index_symbol_map = {
-            'KS11': 'ks11', 'KOSPI': 'ks11',  # 코스피
-            'KQ11': 'kq11', 'KOSDAQ': 'kq11', # 코스닥
-            'KS200': 'ks200', 'KPI200': 'ks200', # 코스피200
-        }
-        if symbol in krx_index_symbol_map:
-            symbol = krx_index_symbol_map[symbol]
-            return KrxIndexReaderCache(symbol, start, end).read()
-
-        # 1-1) KRX major indices (authenication required)
-        # krx_index_symbol_map = {
-        #     'KS11': '1001', 'KOSPI': '1001',  # 코스피
-        #     'KQ11': '2001', 'KOSDAQ': '2001', # 코스닥
-        #     'KS200': '1028', 'KPI200': '1028', # 코스피200
-        # }
-        # if symbol in krx_index_symbol_map:
-        #     symbol = krx_index_symbol_map[symbol]
-        #     return KrxIndexReader(symbol, start, end).read()
+        # 1-1) KRX major indices ('KS11', 'KOSPI', 'KQ11', 'KOSDAQ', 'KS200', 'KPI200')
+        if symbol in KRX_INDEX_MAP:
+            return KrxIndexReader(symbol, start or '2010-01-01', end).read()
 
         # 1-1-1) '^KS200': Yahoo 에 과거 데이터가 없어(당일 시세만 제공) KRX 기준 'KS200' 데이터를 반환합니다
         # Yahoo 결과와 같은 이름의 'Adj Close' 컬럼을 함께 둡니다 (지수라 Close 와 동일)
         if symbol == '^KS200':
-            df = KrxIndexReaderCache('ks200', start, end).read()
+            df = KrxIndexReader('KS200', start or '2010-01-01', end).read()
             if len(df):
                 df['Adj Close'] = df['Close']
             return df
@@ -109,10 +93,6 @@ def DataReader(symbol:str, start=None, end=None, exchange=None, data_source=None
         
         # 1-3) KRX stocks
         code = codes.split(',')[0]
-        if code in krx_index_symbol_map:
-            symbol = krx_index_symbol_map[symbol]
-            return KrxIndexReader(symbol, start, end).read()
-
         # KRX stock code reform (2024.1.1~)
         # https://www.hankyung.com/article/2023052334076
         if re.match(r'\d{4}[0-9A-HJ-NP-TV-Z][0-9KLMN]', code):
@@ -165,7 +145,7 @@ def SnapDataReader(ticker: str) -> pd.DataFrame:
     '''
     ticker = ticker.upper()
     if ticker.startswith('KRX/'):
-        return KrxSnapReaderCache(ticker).read()
+        return KrxSnapReader(ticker).read()
     elif ticker.startswith('ECOS/'):
         return EcosSnapReader(ticker).read()
     elif ticker.startswith('NAVER/'):
@@ -186,13 +166,13 @@ def StockListing(market: str, start=None, end=None) -> pd.DataFrame:
     '''
     market = market.upper()
     if market in ['KRX', 'KOSPI', 'KOSDAQ', 'KONEX', 'KRX-MARCAP']:
-        return KrxMarcapListingCache(market).read()
+        return KrxMarcapListing(market).read()
     elif market in ['KRX-DESC', 'KOSPI-DESC', 'KOSDAQ-DESC', 'KONEX-DESC']:
-        return KrxStockListingCache(market).read()
+        return KrxStockListing(market).read()
     elif market in ['NASDAQ', 'NYSE', 'AMEX', 'SSE', 'SZSE', 'HKEX', 'TSE', 'HOSE']:
         return NaverStockListing(market).read()
     elif market in ['KRX-DELISTING' ]:
-        return KrxDelistingCache(market, start, end).read()
+        return KrxDelisting(market, start, end).read()
     elif market in ['KRX-ADMINISTRATIVE', 'KRX-ADMIN' ]:
         return KrxAdministrative(market).read()
     elif market in ['S&P500', 'SP500']:

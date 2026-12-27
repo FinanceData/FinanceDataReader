@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 import FinanceDataReader as fdr
-from FinanceDataReader.krx import listing as krx_listing
+from FinanceDataReader.krx import _http
 
 
 def assert_legacy_name_still_readable(result):
@@ -25,57 +25,55 @@ def assert_legacy_name_still_readable(result):
     pd.testing.assert_series_equal(legacy_attr, result["ChangesRatio"])
 
 
-def mock_cache(monkeypatch, cached_listing):
+def mock_krx(monkeypatch, rows):
+    """rows: (code, ChangesRatio, MKT_ID)"""
     class Response:
-        text = json.dumps({"result": {"output": [{"max_work_dt": "20260329"}]}})
+        status_code = 200
 
-    monkeypatch.setattr(krx_listing.requests, "get", lambda *args, **kwargs: Response())
-    monkeypatch.setattr(
-        krx_listing.pd, "read_csv", lambda *args, **kwargs: cached_listing.copy()
-    )
+        def __init__(self, body):
+            self.text = json.dumps(body)
+
+        def json(self):
+            return json.loads(self.text)
+
+    def request(method, url, data=None, **kwargs):
+        if method == "GET":
+            return Response({"result": {"output": [{"max_work_dt": "20260329"}]}})
+        output = [{
+            "ISU_SRT_CD": code, "ISU_CD": f"KR7{code}003", "ISU_ABBRV": code, "MKT_NM": "KOSPI", "SECT_TP_NM": "",
+            "TDD_CLSPRC": "70,000", "FLUC_TP_CD": "1", "CMPPREVDD_PRC": "100", "FLUC_RT": ratio,
+            "TDD_OPNPRC": "69,900", "TDD_HGPRC": "70,500", "TDD_LWPRC": "69,500", "ACC_TRDVOL": "123",
+            "ACC_TRDVAL": "8,610,000", "MKTCAP": str(1000 - i), "LIST_SHRS": "1,000", "MKT_ID": market_id,
+        } for i, (code, ratio, market_id) in enumerate(rows) if data["mktId"] in ("ALL", market_id)]
+        return Response({"OutBlock_1": output})
+
+    monkeypatch.setattr(_http.requests, "request", request)
 
 
 def test_krx_stock_listing_uses_correct_change_ratio_column(monkeypatch):
-    mock_cache(monkeypatch, pd.DataFrame(
-        {
-            "Code": ["005930"],
-            "Name": ["Samsung"],
-            "ChagesRatio": [0.14],
-            "MarketId": ["STK"],
-        }
-    ))
+    mock_krx(monkeypatch, [("005930", "0.14", "STK")])
 
     result = fdr.StockListing("KRX")
 
-    assert list(result.columns) == ["Code", "Name", "ChangesRatio", "MarketId"]
+    assert list(result.columns) == ["Code", "ISU_CD", "Name", "Market", "Dept", "Close", "ChangeCode", "Changes", "ChangesRatio",
+                                    "Open", "High", "Low", "Volume", "Amount", "Marcap", "Stocks", "MarketId"]
     assert result.attrs == {"exchange": "KRX", "source": "KRX", "data": "LISTINGS"}
+    assert result["Close"].tolist() == [70000]
+    assert pd.isna(result["Dept"][0])
     assert_legacy_name_still_readable(result)
 
 
-def test_krx_stock_listing_when_cache_already_uses_correct_name(monkeypatch):
-    mock_cache(monkeypatch, pd.DataFrame(
-        {
-            "Code": ["005930", "091990"],
-            "ChangesRatio": [0.14, -1.2],
-            "MarketId": ["STK", "KSQ"],
-        }
-    ))
+def test_krx_stock_listing_of_one_market(monkeypatch):
+    mock_krx(monkeypatch, [("005930", "0.14", "STK"), ("091990", "-1.2", "KSQ")])
 
     result = fdr.StockListing("KOSPI")
 
-    assert list(result.columns) == ["Code", "ChangesRatio", "MarketId"]
     assert list(result["Code"]) == ["005930"]
     assert_legacy_name_still_readable(result)
 
 
 def test_legacy_name_survives_further_dataframe_operations(monkeypatch):
-    mock_cache(monkeypatch, pd.DataFrame(
-        {
-            "Code": ["005930", "000660", "091990"],
-            "ChagesRatio": [0.14, -1.2, 3.5],
-            "MarketId": ["STK", "STK", "KSQ"],
-        }
-    ))
+    mock_krx(monkeypatch, [("005930", "0.14", "STK"), ("000660", "-1.2", "STK"), ("091990", "3.5", "KSQ")])
 
     df = fdr.StockListing("KRX")
     filtered = df[df["MarketId"] == "STK"].sort_values("Code").head(2)
@@ -85,50 +83,10 @@ def test_legacy_name_survives_further_dataframe_operations(monkeypatch):
 
 
 def test_correct_name_does_not_warn(monkeypatch, recwarn):
-    mock_cache(monkeypatch, pd.DataFrame({"Code": ["005930"], "ChagesRatio": [0.14], "MarketId": ["STK"]}))
+    mock_krx(monkeypatch, [("005930", "0.14", "STK")])
 
     result = fdr.StockListing("KRX")
     result["ChangesRatio"]
     result[["Code", "ChangesRatio"]]
 
     assert not [w for w in recwarn if issubclass(w.category, FutureWarning)]
-
-
-def test_krx_live_listing_uses_correct_change_ratio_column(monkeypatch):
-    class Response:
-        def __init__(self, text):
-            self.text = text
-
-    metadata = json.dumps({"result": {"output": [{"max_work_dt": "20260329"}]}})
-    row = {
-        "ISU_SRT_CD": "005930",
-        "ISU_ABBRV": "Samsung",
-        "TDD_CLSPRC": "70000",
-        "SECT_TP_NM": "Electronics",
-        "FLUC_TP_CD": "1",
-        "CMPPREVDD_PRC": "100",
-        "FLUC_RT": "0.14",
-        "ACC_TRDVOL": "123",
-        "ACC_TRDVAL": "8610000",
-        "TDD_OPNPRC": "69900",
-        "TDD_HGPRC": "70500",
-        "TDD_LWPRC": "69500",
-        "MKTCAP": "1000000",
-        "LIST_SHRS": "1000",
-        "MKT_NM": "KOSPI",
-        "MKT_ID": "STK",
-    }
-
-    def fake_get(*args, **kwargs):
-        return Response(metadata)
-
-    def fake_post(*args, **kwargs):
-        return Response(json.dumps({"OutBlock_1": [row]}))
-
-    monkeypatch.setattr(krx_listing.requests, "get", fake_get)
-    monkeypatch.setattr(krx_listing.requests, "post", fake_post)
-
-    result = krx_listing.KrxMarcapListing("KRX").read()
-
-    assert "ChangesRatio" in result.columns
-    assert_legacy_name_still_readable(result)
