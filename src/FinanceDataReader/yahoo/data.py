@@ -1,6 +1,7 @@
 # FinanceDataReader
 # 2018-2024 [FinanceData.KR](https://financedata.github.io/) Open Source Financial data reader
 
+import re
 import requests
 import pandas as pd
 import calendar
@@ -9,16 +10,33 @@ from FinanceDataReader._utils import (_convert_letter_to_num, _validate_dates)
 
 _CURR_LIST = ['KRW', 'EUR', 'CNY', 'JPY', 'CHF']
 
+# '코인/USD', '코인/KRW' 로 보지 않는 통화와 귀금속 코드 (_CURR_LIST, USD 제외).
+# 'GBP/USD' 를 'GBP-USD' 로 바꾸면 이름이 같은 코인의 가격을 받을 수 있다
+_NOT_COINS = {
+    'AED', 'ARS', 'AUD', 'BDT', 'BHD', 'BRL', 'CAD', 'CLP', 'CNH', 'COP', 'CZK', 'DKK', 'EGP', 'GBP', 'HKD', 'HUF',
+    'IDR', 'ILS', 'INR', 'JOD', 'KWD', 'KZT', 'LKR', 'MMK', 'MNT', 'MXN', 'MYR', 'NGN', 'NOK', 'NZD', 'OMR', 'PEN',
+    'PHP', 'PKR', 'PLN', 'QAR', 'RON', 'RUB', 'SAR', 'SEK', 'SGD', 'THB', 'TRY', 'TWD', 'UAH', 'UZS', 'VND', 'ZAR',
+    'XAU', 'XAG', 'XPT', 'XPD',
+}
+
+def _is_coin_pair(symbol):
+    '''
+    'BTC/USD', 'AVAX/KRW' 처럼 통화쌍이 아닌 '코인/USD', '코인/KRW' 이면 True
+    '''
+    m = re.fullmatch(r'([A-Z0-9]+)/(USD|KRW)', symbol)
+    return bool(m) and m.group(1) not in _NOT_COINS and m.group(1) not in _CURR_LIST + ['USD']
+
 def _map_symbol(symbol, exchange):
 
     curr_list = _CURR_LIST
+    # USD, KRW 가 아닌 통화로도 조회하는 코인 (예: 'BTC/EUR')
     coin_list = ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE', 'XNO']
 
     if symbol.startswith('USD/'):
         symbol = symbol.split('USD/')[1] + '=X'            
     elif any(map(symbol.startswith, [f'{curr}/' for curr in curr_list])):
         symbol = symbol.replace('/', '') + '=X'          
-    elif any(map(symbol.startswith, [f'{coin}/' for coin in coin_list])):
+    elif _is_coin_pair(symbol) or any(map(symbol.startswith, [f'{coin}/' for coin in coin_list])):
         symbol = symbol.replace('/', '-')
 
     symbol += '.T' if exchange=='TSE' else ''

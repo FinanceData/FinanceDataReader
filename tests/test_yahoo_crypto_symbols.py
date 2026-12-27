@@ -1,3 +1,5 @@
+import pytest
+
 from FinanceDataReader.yahoo.data import _map_symbol
 
 
@@ -12,3 +14,20 @@ def test_crypto_pairs_map_to_yahoo_tickers():
 def test_currency_pairs_unchanged():
     assert _map_symbol('USD/KRW', None) == 'KRW=X'
     assert _map_symbol('EUR/CNY', None) == 'EURCNY=X'
+
+
+@pytest.mark.parametrize('symbol, expected', [
+    ('AVAX/USD', 'AVAX-USD'), ('TRX/KRW', 'TRX-KRW'), ('1INCH/USD', '1INCH-USD'), # 목록에 없는 코인
+    ('BTC/EUR', 'BTC-EUR'), # 목록에 있는 코인은 다른 통화도 이전처럼 변환
+])
+def test_any_coin_maps_to_yahoo_ticker(symbol, expected):
+    assert _map_symbol(symbol, None) == expected
+
+
+@pytest.mark.parametrize('symbol, expected', [
+    ('EUR/USD', 'EURUSD=X'), ('KRW/USD', 'KRWUSD=X'), ('JPY/KRW', 'JPYKRW=X'),
+    ('GBP/USD', 'GBP/USD'), ('HKD/KRW', 'HKD/KRW'), ('XAU/USD', 'XAU/USD'), # 코인으로 바꾸지 않는다
+    ('AVAX/EUR', 'AVAX/EUR'), ('AAPL', 'AAPL'), ('BRK-B', 'BRK-B'), ('^GSPC', '^GSPC'),
+])
+def test_non_coin_symbols_unchanged(symbol, expected):
+    assert _map_symbol(symbol, None) == expected
