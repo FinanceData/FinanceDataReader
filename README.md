@@ -163,15 +163,16 @@ df = fdr.DataReader('NAVER:OIL_GSL') # 휘발유 전국 평균가 원/L (2008-04
 df = fdr.DataReader('NAVER:OIL_LO') # 경유 전국 평균가 원/L (2008-04-15 ~ 현재)
 df = fdr.DataReader('NAVER:OIL_GSL,OIL_LO') # 휘발유, 경유 종가 한번에
 
-# 환율: 여러 조합 가능(지원 심볼: ['KRW', 'EUR', 'CNY', 'JPY', 'CHF'])
+# 환율: 여러 조합 가능(KRW, USD, EUR, CNY, JPY, CHF, GBP, HKD, AUD 등 주요 통화)
 df = fdr.DataReader('USD/KRW') # 달러 원화
 df = fdr.DataReader('USD/EUR') # 달러 유로화
 df = fdr.DataReader('USD/CNY') # 달러 위엔화
 df = fdr.DataReader('CNY/KRW') # 위엔화 원화
 df = fdr.DataReader('EUR/CNY') # 유로화 위엔화
+df = fdr.DataReader('GBP/USD') # 파운드 달러
 
 # 암호화폐 가격 데이터 (원화, 달러)
-# (지원 심볼: ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE', 'XNO'])
+# ('코인/통화' 형식. Yahoo Finance 에 있는 코인을 지원합니다. 통화와 코드가 같은 코인은 'MNT-USD' 처럼 '-' 로 조회합니다)
 df = fdr.DataReader('BTC/KRW') # 비트코인/원화
 df = fdr.DataReader('ETH/KRW') # 이더리움/원화
 df = fdr.DataReader('BTC/USD') # 비트코인/달러

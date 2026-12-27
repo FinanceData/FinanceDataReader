@@ -67,3 +67,12 @@ def test_symbol_without_data_returns_empty_frame(monkeypatch):
 
     assert df.empty
     assert list(df.columns) == COLUMNS
+
+
+def test_added_currency_falls_back_to_inverse_pair(monkeypatch):
+    requested = mock_charts(monkeypatch, {'HKDKRW=X': empty_response(), 'KRWHKD=X': KRWCNY})
+
+    df = fdr.DataReader('HKD/KRW', '2026-11-01', '2026-11-30')
+
+    assert [u.split('/')[-1].split('?')[0] for u in requested] == ['HKDKRW=X', 'KRWHKD=X']
+    assert df.loc['2026-11-02', 'Close'] == pytest.approx(200.0)

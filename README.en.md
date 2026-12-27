@@ -163,15 +163,16 @@ df = fdr.DataReader('NAVER:OIL_GSL') # national average gasoline price, KRW/L (2
 df = fdr.DataReader('NAVER:OIL_LO') # national average diesel price, KRW/L (2008-04-15 to today)
 df = fdr.DataReader('NAVER:OIL_GSL,OIL_LO') # gasoline and diesel close prices together
 
-# Exchange rates: any pair of the supported currencies (['KRW', 'EUR', 'CNY', 'JPY', 'CHF'])
+# Exchange rates: any pair of the supported currencies (major currencies such as KRW, USD, EUR, CNY, JPY, CHF, GBP, HKD, AUD)
 df = fdr.DataReader('USD/KRW') # US dollar / Korean won
 df = fdr.DataReader('USD/EUR') # US dollar / euro
 df = fdr.DataReader('USD/CNY') # US dollar / Chinese yuan
 df = fdr.DataReader('CNY/KRW') # Chinese yuan / Korean won
 df = fdr.DataReader('EUR/CNY') # euro / Chinese yuan
+df = fdr.DataReader('GBP/USD') # British pound / US dollar
 
 # Cryptocurrencies (KRW, USD)
-# (supported symbols: ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE', 'XNO'])
+# ('COIN/CURRENCY', for coins available on Yahoo Finance. If a coin has the same code as a currency, use '-', as in 'MNT-USD')
 df = fdr.DataReader('BTC/KRW') # Bitcoin / KRW
 df = fdr.DataReader('ETH/KRW') # Ethereum / KRW
 df = fdr.DataReader('BTC/USD') # Bitcoin / USD

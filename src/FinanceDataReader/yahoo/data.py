@@ -1,25 +1,39 @@
 # FinanceDataReader
 # 2018-2024 [FinanceData.KR](https://financedata.github.io/) Open Source Financial data reader
 
+import re
 import requests
 import pandas as pd
 import calendar
 from datetime import timedelta
 from FinanceDataReader._utils import (_convert_letter_to_num, _validate_dates)
 
-_CURR_LIST = ['KRW', 'EUR', 'CNY', 'JPY', 'CHF']
+# 통화 코드 (ISO 4217, 귀금속과 역외 위안화 CNH 포함)
+_CURRENCIES = set('''
+    AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD
+    CAD CDF CHF CLP CNH CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD
+    HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD
+    MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG
+    QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS
+    UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW XAU XAG XPT XPD
+'''.split())
 
 def _map_symbol(symbol, exchange):
-
-    curr_list = _CURR_LIST
-    coin_list = ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE', 'XNO']
-
-    if symbol.startswith('USD/'):
-        symbol = symbol.split('USD/')[1] + '=X'            
-    elif any(map(symbol.startswith, [f'{curr}/' for curr in curr_list])):
-        symbol = symbol.replace('/', '') + '=X'          
-    elif any(map(symbol.startswith, [f'{coin}/' for coin in coin_list])):
-        symbol = symbol.replace('/', '-')
+    '''
+    'A/B' 형식의 심볼을 Yahoo 심볼로 바꿉니다. 그 밖의 심볼('BTC-USD', 'AAPL')은 그대로 둡니다
+    * A 가 통화이면 환율: 'USD/KRW' -> 'KRW=X', 'GBP/USD' -> 'GBPUSD=X'
+    * 아니면 코인: 'BTC/USD' -> 'BTC-USD'
+    통화와 코드가 같은 코인은 Yahoo 심볼로 조회합니다 ('MNT-USD')
+    '''
+    m = re.fullmatch(r'([A-Z0-9]+)/([A-Z0-9]+)', symbol)
+    if m:
+        base, quote = m.groups()
+        if base == 'USD':
+            symbol = f'{quote}=X'
+        elif base in _CURRENCIES:
+            symbol = f'{base}{quote}=X'
+        else:
+            symbol = f'{base}-{quote}'
 
     symbol += '.T' if exchange=='TSE' else ''
     symbol += '.SZ' if exchange=='SZSE' else ''
@@ -74,12 +88,11 @@ def _yahoo_chart(symbol, exchange, start, end):
 
 def _fx_pair(symbol):
     '''
-    'CNY/KRW' 같은 통화쌍이면 ('CNY', 'KRW'), 아니면 None
+    'CNY/KRW' 같은 통화쌍이면 ('CNY', 'KRW'), 아니거나 USD 로 시작하면 None
     '''
-    parts = symbol.split('/')
-    if len(parts) == 2 and all(len(p) == 3 and p.isalpha() for p in parts):
-        if parts[0] in _CURR_LIST and parts[1] in _CURR_LIST + ['USD']:
-            return tuple(parts)
+    base, _, quote = symbol.partition('/')
+    if base in _CURRENCIES and quote in _CURRENCIES and base != quote and base != 'USD':
+        return base, quote
     return None
 
 def _invert_fx(df):
