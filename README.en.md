@@ -171,7 +171,7 @@ df = fdr.DataReader('CNY/KRW') # Chinese yuan / Korean won
 df = fdr.DataReader('EUR/CNY') # euro / Chinese yuan
 
 # Cryptocurrencies (KRW, USD)
-# (supported symbols: ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE'])
+# (supported symbols: ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE', 'XNO'])
 df = fdr.DataReader('BTC/KRW') # Bitcoin / KRW
 df = fdr.DataReader('ETH/KRW') # Ethereum / KRW
 df = fdr.DataReader('BTC/USD') # Bitcoin / USD

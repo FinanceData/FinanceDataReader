@@ -12,7 +12,7 @@ _CURR_LIST = ['KRW', 'EUR', 'CNY', 'JPY', 'CHF']
 def _map_symbol(symbol, exchange):
 
     curr_list = _CURR_LIST
-    coin_list = ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE']
+    coin_list = ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE', 'XNO']
 
     if symbol.startswith('USD/'):
         symbol = symbol.split('USD/')[1] + '=X'            
