@@ -8,46 +8,32 @@ import calendar
 from datetime import timedelta
 from FinanceDataReader._utils import (_convert_letter_to_num, _validate_dates)
 
-_CURR_LIST = ['KRW', 'EUR', 'CNY', 'JPY', 'CHF']
-
-# 환율로 조회하는 통화 ('GBP/USD' -> 'GBPUSD=X')
-# '-' 형식('GBP-USD')은 Yahoo 의 코인 심볼이므로 바꾸지 않는다
-_CURRENCIES = {
-    'USD', *_CURR_LIST,
-    'AED', 'ARS', 'AUD', 'BDT', 'BHD', 'BRL', 'CAD', 'CLP', 'CNH', 'COP', 'CZK', 'DKK', 'EGP', 'GBP', 'HKD', 'HUF',
-    'IDR', 'ILS', 'INR', 'JOD', 'KWD', 'KZT', 'LKR', 'MMK', 'MNT', 'MXN', 'MYR', 'NGN', 'NOK', 'NZD', 'OMR', 'PEN',
-    'PHP', 'PKR', 'PLN', 'QAR', 'RON', 'RUB', 'SAR', 'SEK', 'SGD', 'THB', 'TRY', 'TWD', 'UAH', 'UZS', 'VND', 'ZAR',
-}
-_METALS = {'XAU', 'XAG', 'XPT', 'XPD'}
-
-def _currency_pair(symbol):
-    '''
-    'GBP/USD' 처럼 양쪽이 모두 통화이면 ('GBP', 'USD'), 아니면 None
-    '''
-    m = re.fullmatch(r'([A-Z]{3})/([A-Z]{3})', symbol)
-    if not m or not set(m.groups()) <= _CURRENCIES or m.group(1) == m.group(2):
-        return None
-    return m.groups()
-
-def _is_coin_pair(symbol):
-    '''
-    'BTC/USD', 'AVAX/KRW' 처럼 통화쌍이 아닌 '코인/USD', '코인/KRW' 이면 True
-    '''
-    m = re.fullmatch(r'([A-Z0-9]+)/(USD|KRW)', symbol)
-    return bool(m) and m.group(1) not in _CURRENCIES | _METALS
+# 통화 코드 (ISO 4217, 귀금속과 역외 위안화 CNH 포함)
+_CURRENCIES = set('''
+    AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD
+    CAD CDF CHF CLP CNH CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD
+    HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD
+    MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG
+    QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS
+    UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW XAU XAG XPT XPD
+'''.split())
 
 def _map_symbol(symbol, exchange):
-
-    curr_list = _CURR_LIST
-    # USD, KRW 가 아닌 통화로도 조회하는 코인 (예: 'BTC/EUR')
-    coin_list = ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE', 'XNO']
-
-    if symbol.startswith('USD/'):
-        symbol = symbol.split('USD/')[1] + '=X'            
-    elif _currency_pair(symbol) or any(map(symbol.startswith, [f'{curr}/' for curr in curr_list])):
-        symbol = symbol.replace('/', '') + '=X'          
-    elif _is_coin_pair(symbol) or any(map(symbol.startswith, [f'{coin}/' for coin in coin_list])):
-        symbol = symbol.replace('/', '-')
+    '''
+    'A/B' 형식의 심볼을 Yahoo 심볼로 바꿉니다. 그 밖의 심볼('BTC-USD', 'AAPL')은 그대로 둡니다
+    * A 가 통화이면 환율: 'USD/KRW' -> 'KRW=X', 'GBP/USD' -> 'GBPUSD=X'
+    * 아니면 코인: 'BTC/USD' -> 'BTC-USD'
+    통화와 코드가 같은 코인은 Yahoo 심볼로 조회합니다 ('MNT-USD')
+    '''
+    m = re.fullmatch(r'([A-Z0-9]+)/([A-Z0-9]+)', symbol)
+    if m:
+        base, quote = m.groups()
+        if base == 'USD':
+            symbol = f'{quote}=X'
+        elif base in _CURRENCIES:
+            symbol = f'{base}{quote}=X'
+        else:
+            symbol = f'{base}-{quote}'
 
     symbol += '.T' if exchange=='TSE' else ''
     symbol += '.SZ' if exchange=='SZSE' else ''
@@ -104,8 +90,10 @@ def _fx_pair(symbol):
     '''
     'CNY/KRW' 같은 통화쌍이면 ('CNY', 'KRW'), 아니거나 USD 로 시작하면 None
     '''
-    pair = _currency_pair(symbol)
-    return pair if pair and pair[0] != 'USD' else None
+    base, _, quote = symbol.partition('/')
+    if base in _CURRENCIES and quote in _CURRENCIES and base != quote and base != 'USD':
+        return base, quote
+    return None
 
 def _invert_fx(df):
     '''

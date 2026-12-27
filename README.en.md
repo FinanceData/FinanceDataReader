@@ -172,7 +172,7 @@ df = fdr.DataReader('EUR/CNY') # euro / Chinese yuan
 df = fdr.DataReader('GBP/USD') # British pound / US dollar
 
 # Cryptocurrencies (KRW, USD)
-# ('COIN/KRW' or 'COIN/USD', for coins available on Yahoo Finance. If a coin has the same code as a currency, use '-', as in 'MNT-USD')
+# ('COIN/CURRENCY', for coins available on Yahoo Finance. If a coin has the same code as a currency, use '-', as in 'MNT-USD')
 df = fdr.DataReader('BTC/KRW') # Bitcoin / KRW
 df = fdr.DataReader('ETH/KRW') # Ethereum / KRW
 df = fdr.DataReader('BTC/USD') # Bitcoin / USD

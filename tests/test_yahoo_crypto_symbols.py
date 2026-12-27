@@ -17,8 +17,8 @@ def test_currency_pairs_unchanged():
 
 
 @pytest.mark.parametrize('symbol, expected', [
-    ('AVAX/USD', 'AVAX-USD'), ('TRX/KRW', 'TRX-KRW'), ('1INCH/USD', '1INCH-USD'), # 목록에 없는 코인
-    ('BTC/EUR', 'BTC-EUR'), # 목록에 있는 코인은 다른 통화도 이전처럼 변환
+    ('AVAX/USD', 'AVAX-USD'), ('TRX/KRW', 'TRX-KRW'), ('1INCH/USD', '1INCH-USD'),
+    ('BTC/EUR', 'BTC-EUR'), ('AVAX/EUR', 'AVAX-EUR'), ('ETH/BTC', 'ETH-BTC'), # USD, KRW 가 아니어도 같은 규칙
 ])
 def test_any_coin_maps_to_yahoo_ticker(symbol, expected):
     assert _map_symbol(symbol, None) == expected
@@ -26,9 +26,8 @@ def test_any_coin_maps_to_yahoo_ticker(symbol, expected):
 
 @pytest.mark.parametrize('symbol, expected', [
     ('EUR/USD', 'EURUSD=X'), ('KRW/USD', 'KRWUSD=X'), ('JPY/KRW', 'JPYKRW=X'),
-    ('XAU/USD', 'XAU/USD'), # 귀금속은 코인으로 바꾸지 않는다
     ('BTC-USD', 'BTC-USD'), ('MNT-USD', 'MNT-USD'), ('GBP-USD', 'GBP-USD'), # '-' 는 Yahoo 코인 심볼 그대로
-    ('AVAX/EUR', 'AVAX/EUR'), ('AAPL', 'AAPL'), ('BRK-B', 'BRK-B'), ('^GSPC', '^GSPC'),
+    ('AAPL', 'AAPL'), ('BRK-B', 'BRK-B'), ('^GSPC', '^GSPC'),
 ])
 def test_non_coin_symbols_unchanged(symbol, expected):
     assert _map_symbol(symbol, None) == expected
@@ -36,7 +35,7 @@ def test_non_coin_symbols_unchanged(symbol, expected):
 
 @pytest.mark.parametrize('base, quote, expected', [
     ('GBP', 'USD', 'GBPUSD=X'), ('HKD', 'KRW', 'HKDKRW=X'), ('EUR', 'USD', 'EURUSD=X'),
-    ('USD', 'KRW', 'KRW=X'), ('USD', 'GBP', 'GBP=X'), ('JPY', 'KRW', 'JPYKRW=X'), ('MNT', 'USD', 'MNTUSD=X'),
+    ('USD', 'KRW', 'KRW=X'), ('USD', 'GBP', 'GBP=X'), ('JPY', 'KRW', 'JPYKRW=X'), ('MNT', 'USD', 'MNTUSD=X'), ('XAU', 'USD', 'XAUUSD=X'),
 ])
 def test_currency_pairs_map_to_exchange_rates(base, quote, expected):
     assert _map_symbol(f'{base}/{quote}', None) == expected
