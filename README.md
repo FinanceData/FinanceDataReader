@@ -80,10 +80,55 @@ fdr listing ETF/KR                         # 한국 ETF 전종목
 모든 데이터 명령에 `-f` 옵션으로 출력 형식을 지정할 수 있습니다:
 ```bash
 fdr price AAPL -s 2024 -f csv              # CSV
-fdr price AAPL -s 2024 -f json             # JSON
+fdr price AAPL -s 2024 -f json             # JSON (날짜는 포함되지 않음)
 fdr price AAPL -s 2024 -f markdown         # Markdown 테이블
 fdr listing KRX -f csv > krx_stocks.csv    # 파일로 저장
 ```
+
+# AI에서 활용하기
+Claude Code, Codex CLI, Gemini CLI처럼 터미널 명령을 실행할 수 있는 AI 도구는 `fdr` 명령어로 금융 데이터를 직접 가져와 분석할 수 있습니다. API 키나 별도의 서버 설정은 필요 없습니다.
+
+### 바로 요청하기
+`fdr`를 설치한 뒤(`uv tool install finance-datareader`) AI에게 다음과 같이 요청합니다.
+
+```text
+fdr 명령어로 삼성전자(005930)와 SK하이닉스(000660)의 2024년 이후 주가를 받아서 수익률을 비교해줘.
+사용법은 fdr --help 로 확인해.
+```
+
+```text
+fdr 로 원/달러 환율(USD/KRW)과 코스피(KS11)를 2024년부터 받아서 월별 상관관계를 분석하고 차트로 그려줘.
+```
+
+```text
+fdr snap NAVER/FINSTATE/005930 으로 삼성전자 재무제표를 받아서 최근 실적 변화를 요약해줘.
+```
+
+### 프로젝트에 사용법 알려주기
+아래 내용을 프로젝트의 `AGENTS.md`(Codex 등)나 `CLAUDE.md`(Claude Code), `GEMINI.md`(Gemini CLI)에 넣어 두면, 매번 설명하지 않아도 AI가 `fdr`를 사용합니다.
+
+```markdown
+## 금융 데이터 조회
+금융 데이터가 필요하면 `fdr` 명령어를 사용한다. 설치되어 있지 않으면 `uvx --from finance-datareader fdr` 로 실행한다.
+
+- 가격, 지수, 환율, 경제지표: `fdr price 심볼 -s 시작일 -e 종료일 -f csv`
+  - 심볼 예: 005930(삼성전자), AAPL, KS11(코스피), "S&P500", USD/KRW, BTC/USD, FRED:DGS10
+- 종목 목록: `fdr listing KRX -f csv` (KOSPI, KOSDAQ, NASDAQ, NYSE, "S&P500", ETF/KR 등)
+- 재무제표: `fdr snap NAVER/FINSTATE/005930`
+- 가격은 CSV로 받는다. JSON 출력에는 날짜가 들어 있지 않다.
+- 시작일을 항상 지정한다. 결과가 길면 파일로 저장하고 필요한 부분만 읽는다.
+- 저장한 CSV를 pandas로 읽을 때 종목코드는 문자열로 읽는다: `dtype={'Code': str}`
+- KRX 데이터(`fdr listing KRX`, KS11, `KRX:` 심볼 등)는 한 번에 하나씩 조회하고 받은 파일을 다시 쓴다.
+  접속 제한 오류가 나면 다시 시도하지 않는다.
+- 조회에 실패하면(종료 코드 1) 값을 추측하지 말고 오류를 그대로 알린다.
+```
+
+`S&P500`처럼 `&`가 들어간 심볼은 셸에서 따옴표로 감싸야 합니다(`"S&P500"`).
+
+### 알아 두기
+* AI 도구가 클라우드에서 실행되면 네트워크 정책 때문에 데이터 소스에 접속하지 못할 수 있습니다. 이때는 PC에서 실행하세요.
+* AI가 짧은 시간에 여러 번 조회하면 KRX가 IP를 제한할 수 있습니다. [KRX 데이터와 알려진 제한](#krx-데이터와-알려진-제한)을 확인하세요.
+* AI의 분석에는 오류가 있을 수 있습니다. 중요한 수치는 원본 데이터와 비교해 확인하세요.
 
 # 라이브러리 사용하기
 지원하는 거래소: KRX(한국거래소), NYSE(뉴욕증권거래소), NASDAQ(나스닥), AMEX(아멕스), SSE(상해), SZSE(심천), HKEX(홍콩), TSE(도쿄), HOSE(호치민)
@@ -286,8 +331,9 @@ fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023년 데이터
 * 국내 종목 가격의 기본 소스(네이버)는 1990년 이후(그 뒤에 상장한 종목은 상장일부터) 전체 기간을 제공합니다. `NAVER:KOSPI` 같은 네이버 지수 심볼은 최근 3,000 거래일까지만 제공합니다.
 
 ## Using FinanceDataReader
-* [Users-Guide](https://github.com/FinanceData/FinanceDataReader/wiki/Users-Guide)
+* [Quick-Start](https://github.com/FinanceData/FinanceDataReader/wiki/Quick-Start)
 * [Quick-Reference (Symbol List)](https://github.com/FinanceData/FinanceDataReader/wiki/Quick-Reference)
+* [Release Notes](https://github.com/FinanceData/FinanceDataReader/wiki/Release-Notes)
 
 ## Tutorials
 * [FRED 주요 경기 선행 지표](https://financedata.notion.site/FRED-FinanceDataReader-bfb0779c50254b138cb96416583130b9?pvs=4)
@@ -298,4 +344,4 @@ fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023년 데이터
 * [S&P500 팩터 데이터 수집과 분석](https://nbviewer.jupyter.org/35a1b0d5248bc9b09513e53be437ac42)
 
 ---
-**2018-2026 [FinanceData.KR]()**
+**2018-2026 [FinanceData.KR](https://financedata.github.io/)**
