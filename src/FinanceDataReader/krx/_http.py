@@ -10,7 +10,7 @@ import pandas as pd
 
 _KRX_URL = 'https://data.krx.co.kr/comm/bldAttendant/'
 _TIMEOUT = 30
-_MIN_INTERVAL = 0.2 # 요청이 끝난 뒤 다음 요청까지의 최소 간격(초). KRX 가 허용량을 공개하지 않아 안전을 보장하는 값은 아니다
+_MIN_INTERVAL = 0.5 # 요청이 끝난 뒤 다음 요청까지의 최소 간격(초). KRX 가 허용량을 공개하지 않아 안전을 보장하는 값은 아니다
 _BLOCK_COOLDOWN = 600 # 접속 제한을 확인한 뒤 다시 요청하지 않는 시간(초)
 
 KRX_HEADERS = {

@@ -278,7 +278,7 @@ fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023
 ## KRX data and known limitations
 * KRX data is requested directly from the [KRX Data Marketplace](https://data.krx.co.kr). No login or authentication is needed (KRX dropped the login requirement for statistics on 2026-12-25).
 * **KRX's terms prohibit unauthorized collection, copying and distribution of its data by automated means, and KRX blocks an IP for one day when it detects bulk automated requests.** Check the terms and request only what you need.
-  * Requests are sent one at a time, at least 0.2 seconds apart, but that does not guarantee you won't be blocked. Periods are split into 2-year requests, so longer periods send more requests. Set a start date, and save the data you have already fetched.
+  * Requests are sent one at a time, at least 0.5 seconds apart, but that does not guarantee you won't be blocked. Periods are split into 2-year requests, so longer periods send more requests. Set a start date, and save the data you have already fetched.
   * When access is restricted, a `KrxAccessRestrictedError` (a `ValueError`) is raised. Wait until the restriction ends, then request fewer symbols and shorter periods.
 * `KRX:005930` and `KRX-DELISTING:036360` prices are unadjusted (splits are not reflected) and start on 1995-05-02. For adjusted prices, many symbols or long periods, use the default source (`005930`).
 * The default source for Korean stock prices (Naver) covers the full history since 1990 (or since the listing date for stocks listed later). Naver index symbols such as `NAVER:KOSPI` cover only the latest 3,000 trading days.
