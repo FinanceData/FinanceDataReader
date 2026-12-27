@@ -80,7 +80,7 @@ fdr listing ETF/KR                         # all Korean ETFs
 Every data command takes `-f` to choose the output format:
 ```bash
 fdr price AAPL -s 2024 -f csv              # CSV
-fdr price AAPL -s 2024 -f json             # JSON (dates are not included)
+fdr price AAPL -s 2024 -f json             # JSON
 fdr price AAPL -s 2024 -f markdown         # Markdown table
 fdr listing KRX -f csv > krx_stocks.csv    # save to a file
 ```
@@ -117,7 +117,7 @@ Use the `fdr` command for financial data. If it is not installed, run it with `u
   - Symbols: 005930 (Samsung Electronics), AAPL, KS11 (KOSPI), "S&P500", USD/KRW, BTC/USD, FRED:DGS10
 - Stock lists: `fdr listing KRX -f csv` (also KOSPI, KOSDAQ, NASDAQ, NYSE, "S&P500", ETF/KR)
 - Financial statements: `fdr snap NAVER/FINSTATE/005930`
-- Get prices as CSV. The JSON output does not contain dates.
+- Get prices as CSV. In version 0.9.210 and earlier, the JSON output does not contain dates.
 - Always set a start date. Save long results to a file and read only what you need.
 - When reading a saved CSV with pandas, read stock codes as strings: `dtype={'Code': str}`
 - Request KRX data (`fdr listing KRX`, KS11, `KRX:` symbols) one at a time and reuse saved files.

@@ -80,7 +80,7 @@ fdr listing ETF/KR                         # 한국 ETF 전종목
 모든 데이터 명령에 `-f` 옵션으로 출력 형식을 지정할 수 있습니다:
 ```bash
 fdr price AAPL -s 2024 -f csv              # CSV
-fdr price AAPL -s 2024 -f json             # JSON (날짜는 포함되지 않음)
+fdr price AAPL -s 2024 -f json             # JSON
 fdr price AAPL -s 2024 -f markdown         # Markdown 테이블
 fdr listing KRX -f csv > krx_stocks.csv    # 파일로 저장
 ```
@@ -115,7 +115,7 @@ fdr snap NAVER/FINSTATE/005930 으로 삼성전자 재무제표를 받아서 최
   - 심볼 예: 005930(삼성전자), AAPL, KS11(코스피), "S&P500", USD/KRW, BTC/USD, FRED:DGS10
 - 종목 목록: `fdr listing KRX -f csv` (KOSPI, KOSDAQ, NASDAQ, NYSE, "S&P500", ETF/KR 등)
 - 재무제표: `fdr snap NAVER/FINSTATE/005930`
-- 가격은 CSV로 받는다. JSON 출력에는 날짜가 들어 있지 않다.
+- 가격은 CSV로 받는다. 0.9.210 이하 버전의 JSON 출력에는 날짜가 들어 있지 않다.
 - 시작일을 항상 지정한다. 결과가 길면 파일로 저장하고 필요한 부분만 읽는다.
 - 저장한 CSV를 pandas로 읽을 때 종목코드는 문자열로 읽는다: `dtype={'Code': str}`
 - KRX 데이터(`fdr listing KRX`, KS11, `KRX:` 심볼 등)는 한 번에 하나씩 조회하고 받은 파일을 다시 쓴다.
