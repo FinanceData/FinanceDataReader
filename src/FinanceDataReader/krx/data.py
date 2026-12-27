@@ -253,7 +253,7 @@ class KrxDailyReader:
         if self.symbol in KRX_INDEX_CACHE_MAP:
             return KrxIndexReaderCache(KRX_INDEX_CACHE_MAP[self.symbol], self.start, self.end).read()
         raise _not_cached_error(f'KRX:{self.symbol}', 'KRX stock price',
-            f'Use "{self.symbol}" (Naver, latest 3,000 trading days) or "YAHOO:{self.symbol}.KS" (KOSPI) / "YAHOO:{self.symbol}.KQ" (KOSDAQ) from 2000.')
+            f'Use "{self.symbol}" (Naver, full history since 1990) or "YAHOO:{self.symbol}.KS" (KOSPI) / "YAHOO:{self.symbol}.KQ" (KOSDAQ) from 2000.')
 
 class KrxDailyDetailReader:
     def __init__(self, symbol, start=None, end=None):
@@ -263,7 +263,7 @@ class KrxDailyDetailReader:
 
     def read(self):
         raise _not_cached_error(f'KRX-DETAIL:{self.symbol}', 'KRX detailed stock price',
-            f'Use "{self.symbol}" (Naver, latest 3,000 trading days) or "YAHOO:{self.symbol}.KS" (KOSPI) / "YAHOO:{self.symbol}.KQ" (KOSDAQ) from 2000.')
+            f'Use "{self.symbol}" (Naver, full history since 1990) or "YAHOO:{self.symbol}.KS" (KOSPI) / "YAHOO:{self.symbol}.KQ" (KOSDAQ) from 2000.')
 
 class KrxIndexReaderCache:
     def __init__(self, symbol, start=None, end=None):

@@ -49,17 +49,17 @@ def mock_api(monkeypatch, items=(), text=''):
 
 def test_stock_price_older_than_3000_trading_days(monkeypatch):
     requested = mock_api(monkeypatch, [
-        item('19900103', 44800, open_=44000, high=45000, low=43200, volume=26240),
-        item('19900104', 45300, open_=45000, high=45800, low=44800, volume=41900),
+        item('19900302', 423, open_=430, high=432, low=420, volume=26240),
+        item('19900303', 420, open_=423, high=425, low=418, volume=41900),
     ])
-    df = fdr.DataReader('005930', '1990-01-01', '1990-01-31')
+    df = fdr.DataReader('005930', '1990-03-01', '1990-03-31')
 
     url, params = requested[0]
     assert url == 'https://api.stock.naver.com/chart/domestic/item/005930/day'
-    assert params['endDateTime'] == '199001310000'
-    assert list(df.index) == [pd.Timestamp('1990-01-03'), pd.Timestamp('1990-01-04')]
+    assert params['endDateTime'] == '199003310000'
+    assert list(df.index) == [pd.Timestamp('1990-03-02'), pd.Timestamp('1990-03-03')]
     assert list(df.columns) == ['Open', 'High', 'Low', 'Close', 'Volume', 'Change']
-    assert df.loc['1990-01-03'].tolist()[:5] == [44000, 45000, 43200, 44800, 26240]
+    assert df.loc['1990-03-02'].tolist()[:5] == [430, 432, 420, 423, 26240]
     assert (df.dtypes[['Open', 'High', 'Low', 'Close', 'Volume']] == 'int64').all()
 
 
@@ -97,3 +97,24 @@ def test_index_symbol_still_reads_fchart(monkeypatch):
     assert requested[0][0].startswith('https://fchart.stock.naver.com/sise.nhn')
     assert requested[0][0].endswith('symbol=KOSPI')
     assert df.loc['2026-12-08', 'Close'] == 5328.41
+
+
+def test_stock_price_drops_unadjusted_rows_before_1990_03(monkeypatch):
+    # 네이버 일봉의 1990-01-03 ~ 1990-02-28 은 여러 종목에서 수정되지 않은 가격이다
+    mock_api(monkeypatch, [
+        item('19900227', 43900), item('19900228', 43500),
+        item('19900302', 423), item('19900303', 420),
+    ])
+    df = fdr.DataReader('005930', '1990-01-01', '1990-03-31')
+
+    assert list(df.index) == [pd.Timestamp('1990-03-02'), pd.Timestamp('1990-03-03')]
+    assert pd.isna(df['Change'].iloc[0])  # 1990-02-28 의 수정 전 종가와 비교하지 않는다
+    assert df['Change'].iloc[1] == 420 / 423 - 1
+
+
+def test_stock_price_only_unadjusted_rows_returns_empty(monkeypatch):
+    mock_api(monkeypatch, [item('19900103', 44800), item('19900104', 45300)])
+    df = fdr.DataReader('005930', '1990-01-01', '1990-01-31')
+
+    assert df.empty
+    assert list(df.columns) == ['Open', 'High', 'Low', 'Close', 'Volume', 'Change']
