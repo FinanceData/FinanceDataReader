@@ -80,10 +80,57 @@ fdr listing ETF/KR                         # all Korean ETFs
 Every data command takes `-f` to choose the output format:
 ```bash
 fdr price AAPL -s 2024 -f csv              # CSV
-fdr price AAPL -s 2024 -f json             # JSON
+fdr price AAPL -s 2024 -f json             # JSON (dates are not included)
 fdr price AAPL -s 2024 -f markdown         # Markdown table
 fdr listing KRX -f csv > krx_stocks.csv    # save to a file
 ```
+
+# Using it with AI tools
+AI tools that can run terminal commands, such as Claude Code, Codex CLI and Gemini CLI, can fetch and analyze financial data with the `fdr` command. No API key or server setup is needed.
+
+### Just ask
+Install `fdr` (`uv tool install finance-datareader`), then ask the AI, for example:
+
+```text
+Use the fdr command to get Apple (AAPL) and Microsoft (MSFT) prices since 2024 and compare their returns.
+Run fdr --help for usage.
+```
+
+```text
+Use fdr to get USD/KRW and the KOSPI index (KS11) since 2024, analyze their monthly correlation
+and draw a chart.
+```
+
+```text
+Run fdr snap NAVER/FINSTATE/005930 to get Samsung Electronics' financial statements
+and summarize the recent changes.
+```
+
+### Describe it once per project
+Put this in your project's `AGENTS.md` (Codex and others), `CLAUDE.md` (Claude Code) or `GEMINI.md` (Gemini CLI), and the AI can use `fdr` without being told each time.
+
+```markdown
+## Financial data
+Use the `fdr` command for financial data. If it is not installed, run it with `uvx --from finance-datareader fdr`.
+
+- Prices, indices, exchange rates, economic data: `fdr price SYMBOL -s START -e END -f csv`
+  - Symbols: 005930 (Samsung Electronics), AAPL, KS11 (KOSPI), "S&P500", USD/KRW, BTC/USD, FRED:DGS10
+- Stock lists: `fdr listing KRX -f csv` (also KOSPI, KOSDAQ, NASDAQ, NYSE, "S&P500", ETF/KR)
+- Financial statements: `fdr snap NAVER/FINSTATE/005930`
+- Get prices as CSV. The JSON output does not contain dates.
+- Always set a start date. Save long results to a file and read only what you need.
+- When reading a saved CSV with pandas, read stock codes as strings: `dtype={'Code': str}`
+- Request KRX data (`fdr listing KRX`, KS11, `KRX:` symbols) one at a time and reuse saved files.
+  Do not retry after an access restriction error.
+- If a request fails (exit code 1), report the error. Do not guess values.
+```
+
+In a shell, quote symbols that contain `&`, as in `"S&P500"`.
+
+### Good to know
+* An AI tool running in the cloud may not reach the data sources because of its network policy. Run it on your own computer in that case.
+* KRX may block your IP if the AI sends many requests in a short time. See [KRX data and known limitations](#krx-data-and-known-limitations).
+* AI analysis can be wrong. Check important figures against the original data.
 
 # Using the library
 Supported exchanges: KRX (Korea Exchange), NYSE, NASDAQ, AMEX, SSE (Shanghai), SZSE (Shenzhen), HKEX (Hong Kong), TSE (Tokyo), HOSE (Ho Chi Minh)
@@ -286,8 +333,9 @@ fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023
 * The default source for Korean stock prices (Naver) covers the full history since 1990 (or since the listing date for stocks listed later). Naver index symbols such as `NAVER:KOSPI` cover only the latest 3,000 trading days.
 
 ## Using FinanceDataReader
-* [Users-Guide](https://github.com/FinanceData/FinanceDataReader/wiki/Users-Guide)
+* [Quick-Start](https://github.com/FinanceData/FinanceDataReader/wiki/Quick-Start)
 * [Quick-Reference (Symbol List)](https://github.com/FinanceData/FinanceDataReader/wiki/Quick-Reference)
+* [Release Notes](https://github.com/FinanceData/FinanceDataReader/wiki/Release-Notes)
 
 ## Tutorials (Korean)
 * [Leading economic indicators from FRED](https://financedata.notion.site/FRED-FinanceDataReader-bfb0779c50254b138cb96416583130b9?pvs=4)
@@ -298,4 +346,4 @@ fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023
 * [Collecting and analyzing S&P 500 factor data](https://nbviewer.jupyter.org/35a1b0d5248bc9b09513e53be437ac42)
 
 ---
-**2018-2026 [FinanceData.KR]()**
+**2018-2026 [FinanceData.KR](https://financedata.github.io/)**
