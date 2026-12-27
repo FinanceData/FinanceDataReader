@@ -129,7 +129,7 @@ In a shell, quote symbols that contain `&`, as in `"S&P500"`.
 
 ### Good to know
 * An AI tool running in the cloud may not reach the data sources because of its network policy. Run it on your own computer in that case.
-* KRX may block your IP if the AI sends many requests in a short time. See [KRX data and known limitations](#krx-data-and-known-limitations).
+* KRX may block your IP if the AI sends many requests in a short time. Save the data and reuse it.
 * AI analysis can be wrong. Check important figures against the original data.
 
 # Using the library
@@ -323,11 +323,8 @@ fdr.DataReader('YAHOO:000100.KS', '2023') # 2023 to today
 fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023
 ```
 
-## KRX data and known limitations
+## Key points about KRX data
 * KRX data is requested directly from the [KRX Data Marketplace](https://data.krx.co.kr). No login or authentication is needed (KRX dropped the login requirement for statistics on 2026-12-25).
-* **KRX's terms prohibit unauthorized collection, copying and distribution of its data by automated means, and KRX blocks an IP for one day when it detects bulk automated requests.** Check the terms and request only what you need.
-  * Requests are sent one at a time, at least 0.5 seconds apart, but that does not guarantee you won't be blocked. Periods are split into 2-year requests, so longer periods send more requests. Set a start date, and save the data you have already fetched.
-  * When access is restricted, a `KrxAccessRestrictedError` (a `ValueError`) is raised. Wait until the restriction ends, then request fewer symbols and shorter periods.
 * In the `-DESC` listings, `Industry`, `Products`, `ListingDate`, `SettleMonth`, `Representative`, `HomePage` and `Region` come from [KIND](https://kind.krx.co.kr). KIND refuses connections from some environments, such as cloud servers. In that case a warning is shown and those columns are empty.
 * `KRX:005930` and `KRX-DELISTING:036360` prices are unadjusted (splits are not reflected) and start on 1995-05-02. For adjusted prices, many symbols or long periods, use the default source (`005930`).
 * The default source for Korean stock prices (Naver) covers the full history since 1990 (or since the listing date for stocks listed later). Naver index symbols such as `NAVER:KOSPI` cover only the latest 3,000 trading days.
