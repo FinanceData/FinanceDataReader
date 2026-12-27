@@ -62,10 +62,12 @@ class InvestingDailyReader:
             for n in range(5): # retry
                 try:
                     r = requests.get(url, headers={ 'X-Meta-Ver': '14', 'User-Agent': 'Mozilla/5.0' }, timeout=3)
+                    break
                 except requests.exceptions.Timeout:
                     # print(f'timeout (retries: {n+1})')
+                    if n == 4:
+                        raise
                     time.sleep(2)
-                    continue
             try:
                 jo = r.json()
             except json.decoder.JSONDecodeError as e:
