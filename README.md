@@ -163,7 +163,7 @@ df = fdr.DataReader('NAVER:OIL_GSL') # 휘발유 전국 평균가 원/L (2008-04
 df = fdr.DataReader('NAVER:OIL_LO') # 경유 전국 평균가 원/L (2008-04-15 ~ 현재)
 df = fdr.DataReader('NAVER:OIL_GSL,OIL_LO') # 휘발유, 경유 종가 한번에
 
-# 환율: 여러 조합 가능(지원 심볼: ['KRW', 'EUR', 'CNY', 'JPY', 'CHF'])
+# 환율: 여러 조합 가능(KRW, USD, EUR, CNY, JPY, CHF, GBP, HKD, AUD 등 주요 통화)
 df = fdr.DataReader('USD/KRW') # 달러 원화
 df = fdr.DataReader('USD/EUR') # 달러 유로화
 df = fdr.DataReader('USD/CNY') # 달러 위엔화

@@ -163,7 +163,7 @@ df = fdr.DataReader('NAVER:OIL_GSL') # national average gasoline price, KRW/L (2
 df = fdr.DataReader('NAVER:OIL_LO') # national average diesel price, KRW/L (2008-04-15 to today)
 df = fdr.DataReader('NAVER:OIL_GSL,OIL_LO') # gasoline and diesel close prices together
 
-# Exchange rates: any pair of the supported currencies (['KRW', 'EUR', 'CNY', 'JPY', 'CHF'])
+# Exchange rates: any pair of the supported currencies (major currencies such as KRW, USD, EUR, CNY, JPY, CHF, GBP, HKD, AUD)
 df = fdr.DataReader('USD/KRW') # US dollar / Korean won
 df = fdr.DataReader('USD/EUR') # US dollar / euro
 df = fdr.DataReader('USD/CNY') # US dollar / Chinese yuan
