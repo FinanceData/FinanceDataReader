@@ -169,10 +169,10 @@ df = fdr.DataReader('USD/EUR') # 달러 유로화
 df = fdr.DataReader('USD/CNY') # 달러 위엔화
 df = fdr.DataReader('CNY/KRW') # 위엔화 원화
 df = fdr.DataReader('EUR/CNY') # 유로화 위엔화
-df = fdr.DataReader('GBP/USD') # 파운드 달러 ('GBP-USD' 도 같습니다)
+df = fdr.DataReader('GBP/USD') # 파운드 달러
 
 # 암호화폐 가격 데이터 (원화, 달러)
-# ('코인/KRW', '코인/USD' 형식. Yahoo Finance 에 있는 코인을 지원합니다)
+# ('코인/KRW', '코인/USD' 형식. Yahoo Finance 에 있는 코인을 지원합니다. 통화와 코드가 같은 코인은 'MNT-USD' 처럼 '-' 로 조회합니다)
 df = fdr.DataReader('BTC/KRW') # 비트코인/원화
 df = fdr.DataReader('ETH/KRW') # 이더리움/원화
 df = fdr.DataReader('BTC/USD') # 비트코인/달러

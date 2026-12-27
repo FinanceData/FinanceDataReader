@@ -10,7 +10,8 @@ from FinanceDataReader._utils import (_convert_letter_to_num, _validate_dates)
 
 _CURR_LIST = ['KRW', 'EUR', 'CNY', 'JPY', 'CHF']
 
-# 환율로 조회하는 통화 ('GBP/USD', 'GBP-USD' -> 'GBPUSD=X')
+# 환율로 조회하는 통화 ('GBP/USD' -> 'GBPUSD=X')
+# '-' 형식('GBP-USD')은 Yahoo 의 코인 심볼이므로 바꾸지 않는다
 _CURRENCIES = {
     'USD', *_CURR_LIST,
     'AED', 'ARS', 'AUD', 'BDT', 'BHD', 'BRL', 'CAD', 'CLP', 'CNH', 'COP', 'CZK', 'DKK', 'EGP', 'GBP', 'HKD', 'HUF',
@@ -21,12 +22,10 @@ _METALS = {'XAU', 'XAG', 'XPT', 'XPD'}
 
 def _currency_pair(symbol):
     '''
-    'GBP/USD', 'GBP-USD' 처럼 양쪽이 모두 통화이면 ('GBP', 'USD'), 아니면 None
+    'GBP/USD' 처럼 양쪽이 모두 통화이면 ('GBP', 'USD'), 아니면 None
     '''
-    m = re.fullmatch(r'([A-Z]{3})[/-]([A-Z]{3})', symbol)
+    m = re.fullmatch(r'([A-Z]{3})/([A-Z]{3})', symbol)
     if not m or not set(m.groups()) <= _CURRENCIES or m.group(1) == m.group(2):
-        return None
-    if symbol.startswith('MNT-'): # Yahoo 의 'MNT-USD' 는 몽골 투그릭이 아니라 코인(Mantle)이다
         return None
     return m.groups()
 
@@ -43,13 +42,9 @@ def _map_symbol(symbol, exchange):
     # USD, KRW 가 아닌 통화로도 조회하는 코인 (예: 'BTC/EUR')
     coin_list = ['BTC', 'ETH', 'USDT', 'BNB', 'USDC', 'XRP', 'BUSD', 'ADA', 'SOL', 'DOGE', 'XNO']
 
-    pair = _currency_pair(symbol)
-    if pair:
-        symbol = '/'.join(pair)
-
     if symbol.startswith('USD/'):
         symbol = symbol.split('USD/')[1] + '=X'            
-    elif pair or any(map(symbol.startswith, [f'{curr}/' for curr in curr_list])):
+    elif _currency_pair(symbol) or any(map(symbol.startswith, [f'{curr}/' for curr in curr_list])):
         symbol = symbol.replace('/', '') + '=X'          
     elif _is_coin_pair(symbol) or any(map(symbol.startswith, [f'{coin}/' for coin in coin_list])):
         symbol = symbol.replace('/', '-')
