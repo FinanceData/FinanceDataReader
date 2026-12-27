@@ -26,8 +26,18 @@ def test_any_coin_maps_to_yahoo_ticker(symbol, expected):
 
 @pytest.mark.parametrize('symbol, expected', [
     ('EUR/USD', 'EURUSD=X'), ('KRW/USD', 'KRWUSD=X'), ('JPY/KRW', 'JPYKRW=X'),
-    ('GBP/USD', 'GBP/USD'), ('HKD/KRW', 'HKD/KRW'), ('XAU/USD', 'XAU/USD'), # 코인으로 바꾸지 않는다
+    ('XAU/USD', 'XAU/USD'), # 귀금속은 코인으로 바꾸지 않는다
+    ('BTC-USD', 'BTC-USD'), ('MNT-USD', 'MNT-USD'), # Yahoo 코인 심볼
     ('AVAX/EUR', 'AVAX/EUR'), ('AAPL', 'AAPL'), ('BRK-B', 'BRK-B'), ('^GSPC', '^GSPC'),
 ])
 def test_non_coin_symbols_unchanged(symbol, expected):
     assert _map_symbol(symbol, None) == expected
+
+
+@pytest.mark.parametrize('sep', ['/', '-'])
+@pytest.mark.parametrize('base, quote, expected', [
+    ('GBP', 'USD', 'GBPUSD=X'), ('HKD', 'KRW', 'HKDKRW=X'), ('EUR', 'USD', 'EURUSD=X'),
+    ('USD', 'KRW', 'KRW=X'), ('USD', 'GBP', 'GBP=X'), ('JPY', 'KRW', 'JPYKRW=X'),
+])
+def test_currency_pairs_accept_slash_and_hyphen(base, quote, sep, expected):
+    assert _map_symbol(f'{base}{sep}{quote}', None) == expected

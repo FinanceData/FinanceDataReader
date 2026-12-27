@@ -169,6 +169,7 @@ df = fdr.DataReader('USD/EUR') # US dollar / euro
 df = fdr.DataReader('USD/CNY') # US dollar / Chinese yuan
 df = fdr.DataReader('CNY/KRW') # Chinese yuan / Korean won
 df = fdr.DataReader('EUR/CNY') # euro / Chinese yuan
+df = fdr.DataReader('GBP/USD') # British pound / US dollar ('GBP-USD' also works)
 
 # Cryptocurrencies (KRW, USD)
 # ('COIN/KRW' or 'COIN/USD', for coins available on Yahoo Finance)
