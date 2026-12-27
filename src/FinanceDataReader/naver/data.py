@@ -12,7 +12,7 @@ _CHART_COLUMNS = {
     'localDate': 'Date', 'openPrice': 'Open', 'highPrice': 'High', 'lowPrice': 'Low',
     'closePrice': 'Close', 'accumulatedTradingVolume': 'Volume',
 }
-# 네이버 일봉은 1990-03-02 부터 수정주가다. 그 이전(1990-01-03 ~ 1990-02-28)은
+# 네이버 일봉은 대부분의 종목에서 1990-03-02 부터 수정주가다. 그 이전(1990-01-03 ~ 1990-02-28)은
 # 여러 종목에서 수정되지 않은 가격이라(삼성전자 43,500 -> 423) 버린다
 _ADJUSTED_SINCE = '19900301'
 # 종목코드 ('005930', '0001A0'). 'KOSPI', 'KPI200' 같은 지수 심볼은 해당하지 않는다
