@@ -1,32 +1,26 @@
 # KRX data reader for FinanceDataReader  
 # 2023 FinacneData.KR
 
-import requests
-import json
 import pandas as pd
 from datetime import datetime, timedelta
+from FinanceDataReader.krx._http import krx_json
 
 __KRX_CODES = pd.DataFrame()
+__KRX_DELISTED_CODES = pd.DataFrame()
 
-_krx_headers = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Referer': 'https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd',
+# KRX 개별종목 시세는 이 날짜부터 있다. 그 이전 구간은 요청하지 않는다
+_STOCK_PRICE_SINCE = datetime(1995, 5, 1)
+
+# 주요 지수 심볼 -> KRX 지수코드
+KRX_INDEX_MAP = {
+    'KS11': '1001', 'KOSPI': '1001', # 코스피
+    'KQ11': '2001', 'KOSDAQ': '2001', # 코스닥
+    'KS200': '1028', 'KPI200': '1028', # 코스피 200
 }
 
-# 별도 인증 없이 쓸 수 있도록 KRX 데이터는 fdr_krx_data_cache 저장소를 통해 제공한다
-# https://github.com/FinanceData/fdr_krx_data_cache
-_CACHE_REPO_URL = 'https://github.com/FinanceData/fdr_krx_data_cache'
-
-# 캐시에 있는 KRX 지수 (심볼 -> 캐시 이름)
-KRX_INDEX_CACHE_MAP = {
-    'KS11': 'ks11', 'KOSPI': 'ks11', '1001': 'ks11', # 코스피
-    'KQ11': 'kq11', 'KOSDAQ': 'kq11', '2001': 'kq11', # 코스닥
-    'KS200': 'ks200', 'KPI200': 'ks200', '1028': 'ks200', # 코스피 200
-}
-
-def _not_cached_error(symbol, what, alternative=''):
-    msg = f'"{symbol}": {what} is not available. KRX data is served from {_CACHE_REPO_URL}, which does not include it.'
-    return ValueError(msg + (f' {alternative}' if alternative else ''))
+def _empty_prices(columns):
+    # 조회 기간에 데이터가 없을 때 df['Close'], df.loc[start:end] 가 동작하는 빈 DataFrame
+    return pd.DataFrame(columns=columns, index=pd.DatetimeIndex([], name='Date'), dtype=float)
 
 def _krx_fullcode(code):
     global __KRX_CODES
@@ -39,9 +33,7 @@ def _krx_fullcode(code):
             'typeNo': 0,
             'bld': 'dbms/comm/finder/finder_stkisu',
         }
-        url = 'http://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd'
-        r = requests.post(url, data, headers=_krx_headers)
-        __KRX_CODES = pd.DataFrame(r.json()['block1'])
+        __KRX_CODES = pd.DataFrame(krx_json(data)['block1'])
         __KRX_CODES = __KRX_CODES.set_index('short_code')
 
     if code not in __KRX_CODES.index:
@@ -60,14 +52,7 @@ def _krx_index_price_2years(idx1, idx2, from_date, to_date):
         'csvxls_isNo': 'false',
     }
 
-    url = 'http://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd'
-    r = requests.post(url, data, headers=_krx_headers)
-    try:
-        jo = r.json()
-    except:
-        raise ValueError(r.text)
-    
-    return pd.DataFrame(r.json()['output'])
+    return pd.DataFrame(krx_json(data)['output'])
 
 
 # 1975-01-04 ~ 2001-06-10 까지의 데이터에는 Close만 제공 (KRX 원천 데이터 미제공)
@@ -92,7 +77,7 @@ def _krx_index_price(idx1, idx2, from_date, to_date):
                'ACC_TRDVOL':'Volume', 'ACC_TRDVAL':'Amount', 'MKTCAP':'MarCap'}
     if(len(df) == 0):
         print(f'no data or code("{idx1}{idx2}") not found')
-        return df
+        return _empty_prices(['Close', 'UpDown', 'Comp', 'Change', 'Open', 'High', 'Low', 'Volume', 'Amount', 'MarCap'])
 
     df = df.rename(columns=col_map)
     num_cols = ['Close', 'UpDown', 'Comp', 'Change', 'Open', 'High', 'Low', 'Volume', 'Amount', 'MarCap']
@@ -102,7 +87,7 @@ def _krx_index_price(idx1, idx2, from_date, to_date):
     df['Date'] = pd.to_datetime(df['Date'])
     df = df.set_index('Date')
     df = df.sort_index()
-    df = df[['Open', 'High', 'Low', 'Close', 'Volume', 'Change', 'UpDown', 'Comp', 'Amount', 'MarCap']]
+    df = df[['Close', 'UpDown', 'Comp', 'Change', 'Open', 'High', 'Low', 'Volume', 'Amount', 'MarCap']]
     df['Change'] = df['Change'] / 100.0 
     return df.loc[from_date:to_date]
 
@@ -121,12 +106,7 @@ def _krx_stock_price_2years(full_code, from_date, to_date):
         'csvxls_isNo': 'false',
     }
 
-    url = 'http://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd'
-    r = requests.post(url, data, headers=_krx_headers)
-    if r.status_code != 200:
-        raise ValueError(f'{r.status_code} - {r.reason}' + '(Period is up to 2 years)')
-
-    df = pd.DataFrame(r.json()['output'])
+    df = pd.DataFrame(krx_json(data)['output'])
     col_map = {'TRD_DD':'Date', 'ISU_CD':'Code', 'ISU_NM':'Name', 'MKT_NM':'Market', 
                 'SECUGRP_NM':'SecuGroup', 'TDD_CLSPRC':'Close', 'FLUC_TP_CD':'UpDown', 
                 'CMPPREVDD_PRC':'Comp', 'FLUC_RT':'Change', 
@@ -161,7 +141,7 @@ def _krx_stock_price(full_code, from_date, to_date):
     df = pd.concat(df_list)
     if(len(df) == 0):
         print(f'no data or code("{full_code}") not found')
-        return df
+        return _empty_prices(['Open', 'High', 'Low', 'Close', 'Volume', 'Change', 'UpDown', 'Comp', 'Amount', 'MarCap', 'Shares'])
     df = df.set_index('Date')
     df = df.sort_index()
     return df.loc[from_date:to_date]
@@ -178,13 +158,7 @@ def _krx_delisting_price_2years(full_code, from_date, to_date):
         'csvxls_isNo': 'false',
     }
 
-    url = 'http://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd'
-    r = requests.post(url, data, headers=_krx_headers)
-    if r.status_code != 200:
-        raise ValueError(f'{r.status_code} - {r.reason}')
-
-    j = json.loads(r.text)
-    df = pd.json_normalize(j['output'])
+    df = pd.DataFrame(krx_json(data)['output'])
     col_map = {'TRD_DD':'Date', 'ISU_CD':'Code', 'ISU_NM':'Name', 'MKT_NM':'Market', 
                 'SECUGRP_NM':'SecuGroup', 'TDD_CLSPRC':'Close', 'FLUC_TP_CD':'UpDown', 
                 'CMPPRVDD_PRC':'Change', 'FLUC_RT':'ChangeRate', 
@@ -202,19 +176,23 @@ def _krx_delisting_price_2years(full_code, from_date, to_date):
     df['ChangeRate'] = df['ChangeRate'] / 100.0
     return df
 
-def _krx_delisting_price(code, from_date, to_date):
-    data = {
-        'mktsel': 'ALL',
-        'searchText': '',
-        'bld': 'dbms/comm/finder/finder_listdelisu',
-    }
+def _krx_delisted_fullcode(code):
+    global __KRX_DELISTED_CODES
+    if len(__KRX_DELISTED_CODES) == 0:
+        data = {
+            'mktsel': 'ALL',
+            'searchText': '',
+            'bld': 'dbms/comm/finder/finder_listdelisu',
+        }
+        df = pd.DataFrame(krx_json(data)['block1'])
+        __KRX_DELISTED_CODES = df.drop_duplicates('short_code').set_index('short_code')
 
-    url = 'http://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd'
-    r = requests.post(url, data, headers=_krx_headers)
-    j = json.loads(r.text)
-    df = pd.json_normalize(j['block1'])
-    df = df.set_index('short_code')
-    full_code = df.loc[code]['full_code']
+    if code not in __KRX_DELISTED_CODES.index:
+        raise ValueError(f'"{code}" is not a delisted KRX stock')
+    return __KRX_DELISTED_CODES.loc[code]['full_code']
+
+def _krx_delisting_price(code, from_date, to_date):
+    full_code = _krx_delisted_fullcode(code)
 
     df_list = []
     _start = from_date
@@ -229,8 +207,9 @@ def _krx_delisting_price(code, from_date, to_date):
 
     df = pd.concat(df_list)
     if(len(df) == 0):
-        print(f'no data or code({code}, {full_code})") not found')
-        return df
+        print(f'no data or code("{code}", "{full_code}") not found')
+        return _empty_prices(['Code', 'Name', 'Market', 'SecuGroup', 'Close', 'UpDown', 'Change', 'ChangeRate',
+                              'Open', 'High', 'Low', 'Volume', 'Amount', 'MarCap'])
     
     df = df.set_index('Date')
     df = df.sort_index()
@@ -238,78 +217,54 @@ def _krx_delisting_price(code, from_date, to_date):
 
 
 class KrxDailyReader:
+    '''
+    개별종목 일별 시세 (원주가). 액면분할 등이 반영되지 않은 당시 가격이다
+    '''
     def __init__(self, symbol, start=None, end=None):
         self.symbol = symbol
         self.start = datetime(1990,1,1) if start==None else pd.to_datetime(start)
-        self.start = datetime(1960,1,1) if self.start < datetime(1960,1,1) else self.start
-        self.end = datetime.today() if end==None else pd.to_datetime(end)
-
-        # if start==None and end==None: (default 2 years limit)
-        #     self.end = datetime.today()
-        #     self.start = datetime.today() - timedelta(days=365*2-1)
-
-    def read(self):
-        # 'KRX:KS11', 'KRX:KOSPI' ... 주요 지수는 캐시에서
-        if self.symbol in KRX_INDEX_CACHE_MAP:
-            return KrxIndexReaderCache(KRX_INDEX_CACHE_MAP[self.symbol], self.start, self.end).read()
-        raise _not_cached_error(f'KRX:{self.symbol}', 'KRX stock price',
-            f'Use "{self.symbol}" (Naver, full history since 1990) or "YAHOO:{self.symbol}.KS" (KOSPI) / "YAHOO:{self.symbol}.KQ" (KOSDAQ) from 2000.')
-
-class KrxDailyDetailReader:
-    def __init__(self, symbol, start=None, end=None):
-        self.symbol = symbol
-        self.start = datetime(1990,1,1) if start==None else pd.to_datetime(start)
+        self.start = datetime(1975,1,1) if self.start < datetime(1975,1,1) else self.start
         self.end = datetime.today() if end==None else pd.to_datetime(end)
 
     def read(self):
-        raise _not_cached_error(f'KRX-DETAIL:{self.symbol}', 'KRX detailed stock price',
-            f'Use "{self.symbol}" (Naver, full history since 1990) or "YAHOO:{self.symbol}.KS" (KOSPI) / "YAHOO:{self.symbol}.KQ" (KOSDAQ) from 2000.')
+        # 'KRX:KS11', 'KRX:KOSPI' ... 주요 지수
+        if self.symbol in KRX_INDEX_MAP:
+            return KrxIndexReader(self.symbol, self.start, self.end).read()
 
-class KrxIndexReaderCache:
-    def __init__(self, symbol, start=None, end=None):
-        self.symbol = symbol
-        self.start = datetime(2010,1,1) if start == None else pd.to_datetime(start)
-        self.end = datetime.today() if end == None else pd.to_datetime(end)
+        full_code = _krx_fullcode(self.symbol)
+        if not full_code:
+            raise ValueError(f'"{self.symbol}" is not supported')
 
-    def read(self):
-        df_list = []
-        for year in range(self.start.year, self.end.year + 1):
-            url = f'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/index/year_{self.symbol}/{year}.csv'
-            try:
-                df = pd.read_csv(url, parse_dates=True, index_col='Date')
-                df_list.append(df)
-            except Exception:
-                pass
-
-        if len(df_list) > 0:
-            df = pd.concat(df_list)
-            df = df.sort_index()
-            df = df.loc[self.start:self.end]
-        else:
-            df = pd.DataFrame()
-
-        df.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'INDEX'}
+        df = _krx_stock_price(full_code, from_date=max(self.start, _STOCK_PRICE_SINCE), to_date=self.end)
+        df.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'PRICE'}
         return df
 
+class KrxDailyDetailReader(KrxDailyReader):
+    pass
+
 class KrxIndexReader:
+    '''
+    지수 일별 시세. symbol 은 KRX 지수코드('1001')나 주요 지수 심볼('KS11')
+    '''
     def __init__(self, symbol, start=None, end=None):
-        self.symbol = symbol
+        self.symbol = KRX_INDEX_MAP.get(symbol, symbol)
         self.start = datetime(2001,6,11) if start == None else pd.to_datetime(start)
         self.end = datetime.today() if end == None else pd.to_datetime(end)
 
     def read(self):
-        if self.symbol in KRX_INDEX_CACHE_MAP:
-            return KrxIndexReaderCache(KRX_INDEX_CACHE_MAP[self.symbol], self.start, self.end).read()
-        cached = ', '.join(f'KRX-INDEX:{c}' for c in KRX_INDEX_CACHE_MAP if c.isdigit())
-        raise _not_cached_error(f'KRX-INDEX:{self.symbol}', 'this KRX index', f'Cached indices: {cached}.')
+        idx1, idx2 = self.symbol[0], self.symbol[1:]
+        df = _krx_index_price(idx1, idx2, self.start, self.end)
+        df.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'INDEX'}
+        return df
 
 
 class KrxDelistingReader:
     def __init__(self, symbol, start=None, end=None):
         self.symbol = symbol
         self.start = datetime(1990,1,1) if start==None else pd.to_datetime(start)
-        self.end = datetime(2100,1,1) if end==None else pd.to_datetime(end)
+        self.end = datetime.today() if end==None else pd.to_datetime(end)
 
     def read(self):
-        raise _not_cached_error(f'KRX-DELISTING:{self.symbol}', 'Delisted stock price',
-            'The list of delisted stocks is still available: fdr.StockListing("KRX-DELISTING").')
+        df = _krx_delisting_price(self.symbol, max(self.start, _STOCK_PRICE_SINCE), self.end)
+        df.attrs = {'exchange':'KRX', 'source':'KRX', 'data':'LISTINGS'}
+        return df

@@ -276,14 +276,12 @@ fdr.DataReader('YAHOO:000100.KS', '2023', '2024') # 2023
 ```
 
 ## KRX data and known limitations
-* KRX data comes from [fdr_krx_data_cache](https://github.com/FinanceData/fdr_krx_data_cache), so it works without any login or authentication. The cache has:
-  * Stock listings: `KRX`, `KOSPI`, `KOSDAQ`, `KONEX`, `KRX-DESC`, `KRX-MARCAP`, `KRX-DELISTING` and more
-  * Index prices: KOSPI (`KS11`, `KRX-INDEX:1001`), KOSDAQ (`KQ11`, `KRX-INDEX:2001`), KOSPI 200 (`KS200`, `KRX-INDEX:1028`)
-  * The index list (`KRX/INDEX/LIST`) and KOSPI constituents (`KRX/INDEX/STOCK/1001`)
-* Data that isn't in the cache raises a `ValueError` that names an alternative:
-  * `KRX:005930` and `KRX-DETAIL:005930` stock prices: use the default source (`005930`) or `YAHOO:005930.KS`.
-  * `KRX-DELISTING:036360` prices of delisted stocks
-  * `KRX-INDEX:` prices of other indices, and constituents of indices other than KOSPI
+* KRX data is requested directly from the [KRX Data Marketplace](https://data.krx.co.kr). No login or authentication is needed (KRX dropped the login requirement for statistics on 2026-12-25).
+* **KRX's terms prohibit unauthorized collection, copying and distribution of its data by automated means, and KRX blocks an IP for one day when it detects bulk automated requests.** Check the terms and request only what you need.
+  * Requests are sent one at a time, at least 0.5 seconds apart, but that does not guarantee you won't be blocked. Periods are split into 2-year requests, so longer periods send more requests. Set a start date, and save the data you have already fetched.
+  * When access is restricted, a `KrxAccessRestrictedError` (a `ValueError`) is raised. Wait until the restriction ends, then request fewer symbols and shorter periods.
+* In the `-DESC` listings, `Industry`, `Products`, `ListingDate`, `SettleMonth`, `Representative`, `HomePage` and `Region` come from [KIND](https://kind.krx.co.kr). KIND refuses connections from some environments, such as cloud servers. In that case a warning is shown and those columns are empty.
+* `KRX:005930` and `KRX-DELISTING:036360` prices are unadjusted (splits are not reflected) and start on 1995-05-02. For adjusted prices, many symbols or long periods, use the default source (`005930`).
 * The default source for Korean stock prices (Naver) covers the full history since 1990 (or since the listing date for stocks listed later). Naver index symbols such as `NAVER:KOSPI` cover only the latest 3,000 trading days.
 
 ## Using FinanceDataReader
