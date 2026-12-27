@@ -1,6 +1,7 @@
 import io
 from datetime import datetime, timedelta
 import pandas as pd
+import requests
 import warnings
 from FinanceDataReader.krx._http import krx_json, krx_last_trading_date, krx_request
 
@@ -96,6 +97,8 @@ class KrxMarcapListing:
         return df
 
 
+_KIND_COLUMNS = ['Industry', 'Products', 'ListingDate', 'SettleMonth', 'Representative', 'HomePage', 'Region']
+
 def _kind_corp_list():
     '''
     KIND 상장법인목록 (업종, 주요제품, 상장일, 대표자 등)
@@ -103,14 +106,29 @@ def _kind_corp_list():
     url = 'https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13'
     r = krx_request('GET', url)
     r.raise_for_status()
-    df = pd.read_html(io.StringIO(r.text), header=0, converters={'종목코드': str})[0]
+    df = pd.read_html(io.StringIO(r.text), header=0, converters={'종목코드': str}, flavor='lxml')[0]
     df = df.rename(columns={
         '종목코드':'Code', '업종':'Industry', '주요제품':'Products', '상장일':'ListingDate',
         '결산월':'SettleMonth', '대표자명':'Representative', '홈페이지':'HomePage', '지역':'Region',
     })
     df['Code'] = df['Code'].str.zfill(6)
     df['ListingDate'] = pd.to_datetime(df['ListingDate'], errors='coerce')
-    return df[['Code', 'Industry', 'Products', 'ListingDate', 'SettleMonth', 'Representative', 'HomePage', 'Region']]
+    return df[['Code'] + _KIND_COLUMNS]
+
+def _merge_kind_corp_list(df):
+    '''
+    KIND 상장법인목록의 컬럼을 붙인다. KIND 는 클라우드 등 일부 환경의 접속을 거부(403)하므로,
+    조회하지 못하면 경고하고 해당 컬럼을 빈 값으로 둔다
+    '''
+    try:
+        return df.merge(_kind_corp_list(), how='left', on='Code')
+    except (requests.RequestException, ValueError, KeyError) as e: # 접속 실패, 표가 없는 페이지, 컬럼 변경
+        warnings.warn(f"KIND (kind.krx.co.kr) corporation list is not available, so {_KIND_COLUMNS} are empty. "
+                      f"KIND 상장법인목록을 조회하지 못해 해당 컬럼을 빈 값으로 반환합니다. ({type(e).__name__}: {e})",
+                      UserWarning, stacklevel=4) # StockListing() 을 호출한 줄을 가리킨다
+        df = df.assign(**{col: None for col in _KIND_COLUMNS})
+        df['ListingDate'] = pd.to_datetime(df['ListingDate'])
+        return df
 
 
 class KrxStockListing: # descriptive information
@@ -131,7 +149,7 @@ class KrxStockListing: # descriptive information
         df_sector = _krx_all_stocks().rename(columns={'ISU_SRT_CD':'Code', 'SECT_TP_NM':'Sector'})[['Code', 'Sector']]
         df_sector['Sector'] = df_sector['Sector'].mask(df_sector['Sector'] == '')
 
-        df = df.merge(df_sector, how='left', on='Code').merge(_kind_corp_list(), how='left', on='Code')
+        df = _merge_kind_corp_list(df.merge(df_sector, how='left', on='Code'))
         if self.market != 'KRX-DESC':
             df = df[df['Market'] == self.market.replace('-DESC', '')]
         df = df.drop_duplicates(subset='Code').reset_index(drop=True)

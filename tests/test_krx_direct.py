@@ -8,6 +8,7 @@ from datetime import datetime
 
 import pandas as pd
 import pytest
+import requests
 
 import FinanceDataReader as fdr
 from FinanceDataReader.krx import _http
@@ -29,7 +30,8 @@ class Response:
         return json.loads(self.text)
 
     def raise_for_status(self):
-        assert self.status_code == 200
+        if self.status_code >= 400:
+            raise requests.HTTPError(f'{self.status_code} Client Error')
 
 
 def index_row(date, close='2,500.10'):
@@ -143,6 +145,25 @@ def test_desc_listing(krx):
     assert pd.isna(df['Sector'][0]) and df['Sector'][1] == '우량기업부'
     assert df['ListingDate'][0] == pd.Timestamp('1975-06-11') and pd.isna(df['ListingDate'][1])
     assert list(fdr.StockListing('KOSDAQ-DESC')['Code']) == ['091990']
+
+
+@pytest.mark.parametrize('page', [
+    Response('<html><title>Access Denied</title></html>', 403), # 접속 거부
+    '<html><body>점검 중입니다</body></html>', # 표가 없는 페이지
+    '<table><tr><th>종목코드</th></tr><tr><td>005930</td></tr></table>', # 컬럼 변경
+])
+def test_desc_listing_without_kind(krx, page):
+    krx['MDCSTAT01501'] = {'OutBlock_1': [listing_row('005930'), listing_row('091990', 'KOSDAQ', 'KSQ', '우량기업부')]}
+    krx['corpList'] = page
+    with pytest.warns(UserWarning, match='KIND') as record:
+        df = fdr.StockListing('KRX-DESC')
+
+    assert record[0].filename == __file__
+    assert list(df.columns) == ['Code', 'Name', 'Market', 'Sector', 'Industry', 'Products', 'ListingDate',
+                                'SettleMonth', 'Representative', 'HomePage', 'Region']
+    assert list(df['Code']) == ['005930', '091990'] and df['Sector'][1] == '우량기업부'
+    assert df.loc[:, 'Industry':].isna().all(axis=None)
+    assert pd.api.types.is_datetime64_any_dtype(df['ListingDate'])
 
 
 def test_delisting_listing(krx):
