@@ -8,9 +8,32 @@ Usage:
     fdr --version
 """
 import argparse
+import contextlib
 import sys
 
 import pandas as pd
+
+
+def _index_to_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Move a meaningful index (dates, or any named index) into columns; JSON records have no index."""
+    index = df.index
+    if isinstance(index, pd.DatetimeIndex):
+        name = index.name or "Date"
+        if (index == index.normalize()).all():
+            index = index.strftime("%Y-%m-%d")
+        df = df.set_axis(index.rename(name), axis=0)
+    elif not any(index.names):
+        return df
+    return df.reset_index()
+
+
+def _fetch(reader, symbol, **kwargs) -> pd.DataFrame:
+    """Call a reader. Its messages go to stderr, so that stdout has only the data."""
+    with contextlib.redirect_stdout(sys.stderr):
+        df = reader(symbol, **kwargs)
+    if df is None:
+        raise ValueError(f'no data found for "{symbol}"')
+    return df
 
 
 def _format_output(df: pd.DataFrame, fmt: str) -> str:
@@ -18,7 +41,7 @@ def _format_output(df: pd.DataFrame, fmt: str) -> str:
     if fmt == "csv":
         return df.to_csv()
     elif fmt == "json":
-        return df.to_json(orient="records", force_ascii=False, indent=2, date_format="iso")
+        return _index_to_columns(df).to_json(orient="records", force_ascii=False, indent=2, date_format="iso")
     elif fmt == "markdown":
         return df.to_markdown()
     else:  # table
@@ -29,7 +52,7 @@ def cmd_price(args):
     """Fetch price data (timeseries)."""
     from FinanceDataReader import DataReader
 
-    df = DataReader(args.symbol, start=args.start, end=args.end)
+    df = _fetch(DataReader, args.symbol, start=args.start, end=args.end)
     print(_format_output(df, args.format))
 
 
@@ -37,7 +60,7 @@ def cmd_snap(args):
     """Fetch snapshot data."""
     from FinanceDataReader import SnapDataReader
 
-    df = SnapDataReader(args.ticker)
+    df = _fetch(SnapDataReader, args.ticker)
     print(_format_output(df, args.format))
 
 
@@ -45,7 +68,7 @@ def cmd_listing(args):
     """Fetch stock listing."""
     from FinanceDataReader.data import StockListing
 
-    df = StockListing(args.market)
+    df = _fetch(StockListing, args.market)
     print(_format_output(df, args.format))
 
 
