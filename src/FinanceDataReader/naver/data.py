@@ -83,6 +83,7 @@ class NaverDailyReader:
                 df = _naver_data_reader(sym, self.start, self.end)
             except Exception as e:
                 print(e, f' - "{sym}" not found or invalid periods')
+                df = pd.DataFrame(columns=['Close'], index=pd.DatetimeIndex([], name='Date'))
             df_list.append(df.loc[self.start:self.end])
         merged = pd.concat([x['Close'] for x in df_list], axis=1)
         merged.columns = code_list

@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 import FinanceDataReader as fdr
 from FinanceDataReader.naver import data as naver
@@ -118,3 +119,11 @@ def test_stock_price_only_unadjusted_rows_returns_empty(monkeypatch):
 
     assert df.empty
     assert list(df.columns) == ['Open', 'High', 'Low', 'Close', 'Volume', 'Change']
+
+def test_stock_prices_with_a_failed_request_keep_the_valid_one(monkeypatch):
+    mock_api(monkeypatch, {'005930': [item('20261207', 186100), item('20261208', 186200)], '000660': None})
+    df = fdr.DataReader('005930,000660', '2026-12-07', '2026-12-08')
+
+    assert list(df.columns) == ['005930', '000660']
+    assert list(df['005930']) == [186100, 186200]
+    assert df['000660'].isna().all()
