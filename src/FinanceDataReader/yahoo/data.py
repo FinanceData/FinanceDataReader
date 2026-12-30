@@ -71,7 +71,16 @@ def _yahoo_chart(symbol, exchange, start, end):
     if not result.get('timestamp'): # 기간 내 데이터 없음
         return pd.DataFrame(columns=list(col_map.values()), index=pd.DatetimeIndex([], name='Date'), dtype=float)
 
-    index = pd.to_datetime(result['timestamp'], unit='s').normalize()
+    # Sydney's opening bar, for example, can fall on the previous UTC day.
+    index = pd.to_datetime(result['timestamp'], unit='s', utc=True)
+    exchange_tz = (result.get('meta') or {}).get('exchangeTimezoneName')
+    if exchange_tz:
+        try:
+            index = index.tz_convert(exchange_tz)
+        except (KeyError, ValueError):
+            # Preserve the UTC date if the exchange timezone is unavailable.
+            pass
+    index = index.tz_localize(None).normalize()
     values  = {**result['indicators']['quote'][0], **result['indicators'].get('adjclose', [{}])[0]}
     df = pd.DataFrame(data=values, index=index)
     df = df.reindex(columns=list(col_map.keys()))

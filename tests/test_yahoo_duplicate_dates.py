@@ -59,6 +59,47 @@ def mock_charts(monkeypatch, responses):
     return requested
 
 
+def test_single_day_uses_exchange_date_before_filtering(monkeypatch):
+    # The Monday and Tuesday opens in Sydney are Sunday and Monday in UTC.
+    response = chart_response(
+        ['2025-01-05 23:00:00', '2025-01-06 23:00:00'],
+        [[156, 157, 155, 156.02, 100, 156.02],
+         [157, 158, 156, 157.11, 200, 157.11]],
+    )
+    response['chart']['result'][0]['meta'] = {'exchangeTimezoneName': 'Australia/Sydney'}
+    mock_charts(monkeypatch, {'CBA.AX': response})
+
+    result = fdr.DataReader('YAHOO:CBA.AX', '2025-01-06', '2025-01-06')
+
+    assert result.index.tolist() == [pd.Timestamp('2025-01-06')]
+    assert result['Close'].tolist() == [156.02]
+
+
+def test_duplicate_bars_across_utc_midnight_share_an_exchange_date(monkeypatch):
+    response = chart_response(
+        ['2025-01-05 23:00:00', '2025-01-06 05:00:00'],
+        [[156, 157, 155, 156, 100, 156],
+         [156, 157, 155, 156.02, 200, 156.02]],
+    )
+    response['chart']['result'][0]['meta'] = {'exchangeTimezoneName': 'Australia/Sydney'}
+    mock_charts(monkeypatch, {'CBA.AX': response})
+
+    result = YahooDailyReader('CBA.AX', '2025-01-05', '2025-01-06').read()
+
+    assert result.index.tolist() == [pd.Timestamp('2025-01-06')]
+    assert result['Volume'].tolist() == [200]
+
+
+def test_unknown_exchange_timezone_keeps_utc_date(monkeypatch):
+    response = chart_response(['2025-01-06 23:00:00'], [[1, 1, 1, 1, 100, 1]])
+    response['chart']['result'][0]['meta'] = {'exchangeTimezoneName': 'Unknown/Exchange'}
+    mock_charts(monkeypatch, {'TEST': response})
+
+    result = YahooDailyReader('TEST', '2025-01-06', '2025-01-06').read()
+
+    assert result.index.tolist() == [pd.Timestamp('2025-01-06')]
+
+
 @pytest.mark.parametrize('last_timestamp', [
     '2026-03-20 20:00:00',
     '2026-03-20 13:30:00',
