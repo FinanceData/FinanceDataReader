@@ -27,7 +27,10 @@ import pandas as pd
 def DataReader(symbol:str, start=None, end=None, exchange=None, data_source=None) -> pd.DataFrame:
     '''
     read price data (timeseries) from various exchanges or data source
-    - symbol: code or ticker (with exchange: 'KRX'(default), 'KRX-DETAIL', 'KRX-DELISTING', 'NAVER', 'YAHOO' ...)
+    - symbol: code or ticker with an optional source prefix
+      ('KRX', 'KRX-DETAIL', 'KRX-DELISTING', 'NAVER', 'YAHOO' ...).
+      For Korean stocks, '005930' uses Naver by default.
+      Use 'KRX:005930' for unadjusted prices from KRX.
     - start: datetime or str 
     - end: datetime or str
 
